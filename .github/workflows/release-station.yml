@@ -91,14 +91,11 @@ jobs:
           path: cli/*.tar.gz
           if-no-files-found: error
 
-  # `publish` waits for it and not the draft: a free Mac may take GitHub ten minutes
+  # A Mac with Intel, as in ci.yml: one with Apple silicon may not come at all. It cannot run the half for Apple silicon,
+  # so it checks the signature of that half: without a valid one macOS kills the program at its start.
   cli-check:
     needs: cli
-    strategy:
-      fail-fast: false
-      matrix:
-        runner: [macos-26, macos-26-intel]
-    runs-on: ${{ matrix.runner }}
+    runs-on: macos-26-intel
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -112,6 +109,7 @@ jobs:
       - run: |
           tar -xzf cli/*.tar.gz -C "$RUNNER_TEMP"
           [ "$("$RUNNER_TEMP/verso" --version)" = "verso ${TAG#station-v}" ]
+          codesign --verify --strict --arch arm64 "$RUNNER_TEMP/verso"
           case $TAG in *-v*-*) ;; *) .github/scripts/tap-test.sh verso cli/*.tar.gz ;; esac
 
   # a draft: the maintainer edits its notes, then lets the job "site" run
