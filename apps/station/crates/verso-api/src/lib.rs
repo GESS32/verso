@@ -105,11 +105,11 @@ pub struct ServerStats {
     pub cpu: Option<u8>,
     pub cpu_temp: Option<f64>,
     pub gpu_temp: Option<f64>,
-    /// GPU junction (hotspot) temperature.
+    /// GPU junction (hotspot) temperature; NVIDIA does not tell it.
     pub gpu_hot: Option<f64>,
     pub cpu_w: Option<f64>,
     pub gpu_w: Option<f64>,
-    /// CPU and GPU together, of those that are known.
+    /// CPU and GPU together; `null` when the power of either is unknown.
     pub watts: Option<f64>,
 }
 

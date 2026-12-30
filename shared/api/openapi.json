@@ -4108,7 +4108,7 @@
               "null"
             ],
             "format": "double",
-            "description": "GPU junction (hotspot) temperature.",
+            "description": "GPU junction (hotspot) temperature; NVIDIA does not tell it.",
             "default": null
           },
           "cpu_w": {
@@ -4133,7 +4133,7 @@
               "null"
             ],
             "format": "double",
-            "description": "CPU and GPU together, of those that are known.",
+            "description": "CPU and GPU together; `null` when the power of either is unknown.",
             "default": null
           }
         },

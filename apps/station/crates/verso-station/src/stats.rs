@@ -1,5 +1,5 @@
 //! Machine load for clients: GPU, VRAM, CPU, RAM, temperatures and watts, read from `/proc` and `/sys` (Linux,
-//! amdgpu, Intel RAPL). A sensor that is missing reads as `None`.
+//! amdgpu, Intel RAPL) and, for an NVIDIA GPU, from `nvidia-smi`. A sensor that is missing reads as `None`.
 //! CPU load and CPU watts are differences between two readings, so a sampler keeps the previous one.
 //!
 //! One sampler for the whole server (`Hub`): sensors are read on its own thread, never on the request runtime, once
@@ -13,6 +13,8 @@ use std::time::{Duration, Instant};
 
 use tokio::sync::watch;
 use verso_api::ServerStats;
+
+use crate::nvidia::{Gpu, Nvidia};
 
 /// Where the numbers come from.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -112,6 +114,11 @@ struct Sensors {
     gpu_edge: Option<PathBuf>,
     gpu_junction: Option<PathBuf>,
     gpu_power: Option<PathBuf>,
+    nvidia: Nvidia,
+    /// Whether the GPU to show is the NVIDIA one; it stays so when that one stops answering.
+    nvidia_shown: bool,
+    /// Whether the kernel shows an NVIDIA card, with or without a driver that can be asked.
+    nvidia_card: bool,
     rapl: PathBuf,
     rapl_max: Option<u64>,
     prev_cpu: (u64, u64),
@@ -147,6 +154,11 @@ impl Sensors {
             gpu_junction: temp_input(gpu_hwmon.as_deref(), &["junction"]),
             gpu,
             gpu_power,
+            nvidia: Nvidia::new(),
+            nvidia_shown: false,
+            nvidia_card: children(Path::new("/sys/class/drm"), "card")
+                .iter()
+                .any(|card| read(&card.join("device/vendor")).as_deref() == Some("0x10de")),
             rapl_max: number(Path::new("/sys/class/powercap/intel-rapl:0/max_energy_range_uj")),
             prev_cpu: cpu_times(),
             prev_rapl: (number(&rapl), Instant::now()),
@@ -164,34 +176,56 @@ impl Sensors {
         let now = Instant::now();
         let (prev_energy, prev_time) = std::mem::replace(&mut self.prev_rapl, (energy, now));
         let cpu_w = cpu_watts(prev_energy, energy, now.duration_since(prev_time).as_secs_f64(), self.rapl_max);
-        let gpu_w = self.gpu_power.as_deref().and_then(number).map(|uw| uw as f64 / 1e6);
-        let gpu = |file: &str| self.gpu.as_ref().and_then(|g| number(&g.join(file)));
-        let celsius = |path: &Option<PathBuf>| path.as_deref().and_then(number).map(|m| m as f64 / 1000.0);
+        let nvidia = self.nvidia.read();
+        let amd = self.amd();
+        if let Some(gpu) = &nvidia {
+            self.nvidia_shown = is_main(gpu, amd.as_ref());
+        }
+        let known = amd.is_some() || self.nvidia_shown || self.nvidia_card;
+        let gpu = if self.nvidia_shown { nvidia } else { amd }.unwrap_or_default();
         // A total of only some parts would read as the whole machine: without the RAPL counter, or with a GPU whose
         // power is unknown, there is no total.
-        let watts = match (cpu_w, gpu_w) {
+        let watts = match (cpu_w, gpu.watts) {
             (Some(cpu), Some(gpu)) => Some(cpu + gpu),
-            (Some(cpu), None) if self.gpu.is_none() => Some(cpu),
+            (Some(cpu), None) if !known => Some(cpu),
             _ => None,
         };
         ServerStats {
             sampled_at: crate::db::rfc3339(crate::db::now_ms()),
-            vram: gpu("mem_info_vram_used"),
-            vram_total: gpu("mem_info_vram_total"),
-            gpu_busy: gpu("gpu_busy_percent").map(|p| p.min(100) as u8),
+            vram: gpu.vram,
+            vram_total: gpu.vram_total,
+            gpu_busy: gpu.busy,
             ram: mem("MemTotal").zip(mem("MemAvailable")).map(|(t, a)| t.saturating_sub(a)),
             ram_total: mem("MemTotal"),
             swap: mem("SwapTotal").zip(mem("SwapFree")).map(|(t, f)| t.saturating_sub(f)),
             swap_total: mem("SwapTotal"),
             cpu: (d_total > 0).then(|| (100.0 * (1.0 - d_idle as f64 / d_total as f64)).round() as u8),
             cpu_temp: celsius(&self.cpu_temp),
-            gpu_temp: celsius(&self.gpu_edge),
-            gpu_hot: celsius(&self.gpu_junction),
+            gpu_temp: gpu.temp,
+            gpu_hot: gpu.hot,
             cpu_w,
-            gpu_w,
+            gpu_w: gpu.watts,
             watts,
         }
     }
+
+    /// The AMD GPU, if there is one.
+    fn amd(&self) -> Option<Gpu> {
+        let gpu = self.gpu.as_ref()?;
+        Some(Gpu {
+            vram: number(&gpu.join("mem_info_vram_used")),
+            vram_total: number(&gpu.join("mem_info_vram_total")),
+            busy: number(&gpu.join("gpu_busy_percent")).map(|p| p.min(100) as u8),
+            temp: celsius(&self.gpu_edge),
+            hot: celsius(&self.gpu_junction),
+            watts: self.gpu_power.as_deref().and_then(number).map(|uw| uw as f64 / 1e6),
+        })
+    }
+}
+
+/// Whether the NVIDIA GPU is the one that works here: a processor by AMD brings a small GPU of its own.
+fn is_main(nvidia: &Gpu, amd: Option<&Gpu>) -> bool {
+    amd.is_none_or(|amd| nvidia.vram_total > amd.vram_total)
 }
 
 /// Power from two readings of an energy counter in µJ that wraps around at `wrap`.
@@ -270,6 +304,11 @@ fn read(path: &Path) -> Option<String> {
     fs::read_to_string(path).ok().map(|s| s.trim().to_owned())
 }
 
+/// A temperature of the kernel, in thousandths of a degree.
+fn celsius(path: &Option<PathBuf>) -> Option<f64> {
+    path.as_deref().and_then(number).map(|m| m as f64 / 1000.0)
+}
+
 fn number(path: &Path) -> Option<u64> {
     read(path)?.parse().ok()
 }
@@ -312,6 +351,14 @@ mod tests {
         assert_eq!(cpu_watts(Some(9_000_000), Some(1_000_000), 1.0, None), None);
         assert_eq!(cpu_watts(None, Some(1), 1.0, None), None);
         assert_eq!(cpu_watts(Some(1), Some(2), 0.0, None), None);
+    }
+
+    #[test]
+    fn the_gpu_in_the_processor_does_not_hide_the_nvidia_one() {
+        let gpu = |gib: Option<u64>| Gpu { vram_total: gib.map(|g| g << 30), ..Gpu::default() };
+        assert!(is_main(&gpu(Some(16)), Some(&gpu(Some(2)))));
+        assert!(is_main(&gpu(None), None), "a GPU without memory of its own is still the only one");
+        assert!(!is_main(&gpu(Some(8)), Some(&gpu(Some(16)))));
     }
 
     #[test]

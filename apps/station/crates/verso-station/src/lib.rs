@@ -16,6 +16,7 @@ pub mod i18n;
 pub mod isolation;
 pub(crate) mod llm;
 mod mcp;
+mod nvidia;
 pub mod pipeline;
 pub mod releases;
 pub mod restart;
