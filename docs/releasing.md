@@ -22,7 +22,8 @@ Before every tag, [try it](#try-it-before-the-tag).
    releases before, and makes a **draft** release.
 4. Edit the notes of the draft, then approve the job `site`. It builds and signs the APT repository and installs from it
    on clean systems. Nothing is online yet.
-5. The job `publish` follows by itself, once the `verso` command has started on both kinds of Mac: it checks that no newer release came out meanwhile, puts the site online and
+5. The job `publish` follows by itself, once the `verso` command has started on a Mac with Intel and the signature of its
+   Apple silicon half is valid: it checks that no newer release came out meanwhile, puts the site online and
    publishes the release. A release that is not a prerelease then goes into the [Homebrew tap](#homebrew-tap) as the
    formula `verso`.
 
