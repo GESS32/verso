@@ -61,11 +61,11 @@ NVIDIA 还没测过。引擎和模型需要你自己安装。
     <td width="50%">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="../media/gpu-sharing-dark.svg">
-        <img src="../media/gpu-sharing-light.svg" alt="在 RX 9070 XT 上，六个任务启动引擎六次用了 227 秒；用 Verso 队列只启动两次，用了 61 秒。">
+        <img src="../media/gpu-sharing-light.svg" alt="在 RX 9070 XT 上，六个任务启动引擎六次用了 118 秒；用 Verso 队列只启动两次，用了 49 秒。">
       </picture>
       <p><b>共用一块 GPU。</b>Verso 会安排队列，减少引擎切换：同一引擎的任务连续运行。如果一个任务需要让另一个引擎停下，它会等你的同意。
-      在 AMD Radeon RX 9070 XT 上的一次测试中，六个混合任务（三张 0.5 MP 图片和三个聊天问题）用队列运行共 61 秒，
-      逐个运行共 227 秒。</p>
+      在 AMD Radeon RX 9070 XT 上，六个混合任务（三张 0.5 MP 图片和三个聊天问题）用队列运行共 49 秒，
+      逐个运行共 118 秒，均为三次测试的中位数。<a href="../hardware-reports.md#six-jobs-with-the-queue-and-without">测试方法</a>。</p>
     </td>
     <td width="50%">
       <img src="../media/deck-run.gif" alt="Verso Deck：选择工具，选取文件，查看进度，打开结果">

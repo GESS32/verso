@@ -53,13 +53,26 @@ The chat engine there is Strata, and ComfyUI makes the pictures.
 
 ## Six jobs, with the queue and without
 
-Three pictures of 0.5 megapixels in ComfyUI and three questions to the chat model, mixed, on the RX 9070 XT on
-18 December 2026. Not a benchmark: with other jobs and models the difference will be another.
+Three pictures of 0.5 megapixels in ComfyUI 0.50.0 and three questions to the chat model in Strata 0.2.47, mixed, on the
+RX 9070 XT on 30 December 2026. Each way ran three times, after a pass that is not counted; no engine was running at the
+start of a pass. Not a benchmark: with other jobs and models the difference will be another. The longer the jobs are next to
+the starts of their engines, the smaller it is.
 
-| Order | Time | Starts of an engine |
-|---|---|---|
-| One at a time | 227 s | 6 |
-| In the queue, which groups the jobs of one engine | 61 s | 2 |
+| Order | Time, median (range) | Starts of an engine | Time to start them | Mean time to a result |
+|---|---|---|---|---|
+| One at a time | 118 s (108–120) | 6 | 77 s | 67 s |
+| In the queue, which groups the jobs of one engine | 49 s (49–53) | 2 | 25 s | 33 s |
+
+To repeat such a measurement on your station, take a copy of the repository. It needs Python and the tools `verso/image` and
+`verso/ask`, and it takes the GPU for all of the measurement. Without `--yes` the script only tells what it would do. With it,
+running engines are stopped, which cuts off their work, and started again at the end.
+
+```sh
+apps/station/dev/queue-bench.py --yes --gpu "AMD Radeon RX 9070 XT" --out queue.json
+```
+
+Every way runs three times after a pass that is not counted. The script prints a table of times, engine starts and the energy
+of the GPU, and `queue.json` keeps everything measured. `--jobs FILE` takes jobs of your own.
 
 ## ComfyUI on the RX 9070 XT
 

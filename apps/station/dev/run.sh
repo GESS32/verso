@@ -75,7 +75,7 @@ START=$(date +%s)
 container sh -c "$FRESH"'
 exec dev/check.sh quick build'
 OUT=$(mktemp -d); tty=; pids=
-SCENARIOS="core restart mock lan chat comfyui pipelines station queue trust isolation tools"
+SCENARIOS="core restart mock lan chat comfyui pipelines station queue queue-bench trust isolation tools"
 for s in $SCENARIOS; do
     name=verso-check-$$-$s; container env VERSO_CHECK_BUILT=1 dev/check.sh "$s" </dev/null >"$OUT/$s" 2>&1 &
     pids="$pids $!"
