@@ -1558,7 +1558,8 @@ fn wait_vram_free() {
     }
 }
 
-/// The share of memory in use on the GPU with the most memory: AMD from sysfs, otherwise NVIDIA from nvidia-smi.
+/// The share of memory in use on the GPU with the most memory: AMD from sysfs, NVIDIA from nvidia-smi. Both are asked, as
+/// a processor by AMD brings a small GPU of its own, which says nothing about the one the engines use.
 fn vram_used_share() -> Option<f64> {
     let mut best: Option<(u64, u64)> = None;
     for card in std::fs::read_dir("/sys/class/drm").into_iter().flatten().flatten() {
@@ -1570,18 +1571,20 @@ fn vram_used_share() -> Option<f64> {
             best = Some((total, used));
         }
     }
-    let best = best.or_else(|| {
-        let out =
-            quick(&argv(&["nvidia-smi", "--query-gpu=memory.total,memory.used", "--format=csv,noheader,nounits"]));
-        out.ok().then(|| nvidia_memory(&out.text)).flatten()
-    });
-    best.map(|(total, used)| used as f64 / total as f64)
+    let out = quick(&argv(&["nvidia-smi", "--query-gpu=memory.total,memory.used", "--format=csv,noheader,nounits"]));
+    let nvidia = out.ok().then(|| nvidia_memory(&out.text)).flatten();
+    best.into_iter().chain(nvidia).max_by_key(|(total, _)| *total).map(|(total, used)| used as f64 / total as f64)
 }
 
-/// `total, used` of the first GPU in nvidia-smi's CSV.
+/// `total, used` in bytes of the GPU with the most memory in nvidia-smi's CSV, which has them in MiB.
 fn nvidia_memory(text: &str) -> Option<(u64, u64)> {
-    let (total, used) = text.lines().next()?.split_once(',')?;
-    Some((total.trim().parse().ok().filter(|t| *t > 0)?, used.trim().parse().ok()?))
+    let bytes = |mib: &str| mib.trim().parse::<u64>().ok()?.checked_mul(1 << 20);
+    text.lines()
+        .filter_map(|line| {
+            let (total, used) = line.split_once(',')?;
+            Some((bytes(total).filter(|t| *t > 0)?, bytes(used)?))
+        })
+        .max_by_key(|(total, _)| *total)
 }
 
 struct Fail(i32, String);
@@ -1665,7 +1668,8 @@ mod tests {
 
     #[test]
     fn nvidia_memory_is_read() {
-        assert_eq!(nvidia_memory("16376, 512\n8192, 0\n"), Some((16376, 512)));
+        assert_eq!(nvidia_memory("16376, 512\n8192, 0\n"), Some((16376 << 20, 512 << 20)));
+        assert_eq!(nvidia_memory("8192, 0\n16376, 512\n"), Some((16376 << 20, 512 << 20)), "not the larger one");
         assert_eq!(nvidia_memory("0, 0"), None);
         assert_eq!(nvidia_memory("[N/A], 1"), None);
     }
