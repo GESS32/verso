@@ -96,6 +96,16 @@ NVIDIA 还没测过。引擎和模型需要你自己安装。
 
 ## 安装
 
+> [!IMPORTANT]
+> 0.0.1 版尚未发布。目前只有 Verso Station 和 Verso CLI 的预发布版 `0.0.1-rc.1`，位于 `beta` 渠道。
+> 想试用的话，请用下面这条命令代替后文的第一条命令：
+>
+> ```sh
+> curl -fsSL https://gess32.github.io/verso/install.sh | VERSO_CHANNEL=beta sh
+> ```
+>
+> 不用脚本安装时，把 `stable` 改成 `beta`。Verso Deck 和 `brew` 命令要等 0.0.1 发布后才能使用。
+
 ### Verso Station
 
 在 Ubuntu 24.04 或更新版本（x86-64 或 [ARM64](#硬件)）上打开一个终端。需要 Linux 6.2 或更新版本，以及 `sudo`。

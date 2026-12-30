@@ -82,7 +82,7 @@ jobs:
   deck:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.deck != 'false' }}
-    runs-on: macos-26
+    runs-on: macos-26-intel   # for a free Mac with Apple silicon GitHub may take 15 minutes and then give up
     timeout-minutes: 30
     env:
       DEVELOPER_DIR: /Library/Developer/CommandLineTools   # as Homebrew builds it for those without Xcode
