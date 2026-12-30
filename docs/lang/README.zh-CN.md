@@ -87,12 +87,22 @@ NVIDIA 还没测过。引擎和模型需要你自己安装。
   </tr>
 </table>
 
+要把一个工具的结果交给下一个工具，可以搭建一条[流水线](../pipelines.md)。启动时只需授权一次，工作站就会自行切换引擎并完成所有步骤。
+在这次运行中，一行文字变成了一组游戏素材：
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../media/game-assets-dark.svg">
+    <img src="../media/game-assets-light.svg" width="880" alt="一行文字在 13.5 分钟内变成了四件游戏物品：22 个步骤，引擎启动六次，启动后无需任何手动操作。每件物品都有图片、3D 模型和卡片。本该画风箱，结果画成了一口钟。">
+  </picture>
+</p>
+
+[工作原理、出错的地方以及如何自己搭建](../game-assets.md)（英文）。Verso 目前还没有官方的 3D 工具：这里的模型由[我自己编写的工具](../tools.md)生成。
+
 <p align="center">
   <img src="../media/notch.gif" width="640" alt="MacBook 刘海中显示的工作站状态和负载">
   <br><sub>借助 <a href="https://github.com/Ebullioscopic/Atoll">Atoll</a>，Deck 会在 MacBook 的刘海中显示工作站的负载。</sub>
 </p>
-
-要把一个工具的结果交给下一个工具，可以搭建一条[流水线](../pipelines.md)。
 
 ## 安装
 

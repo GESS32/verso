@@ -36,6 +36,7 @@ support the agent’s API format, such as Anthropic for Claude Code.
 - [Engines](docs/engines.md) explains the queue, chat models, ComfyUI and the station driver.
 - [Write a tool](docs/tools.md) describes sandboxed scripts, HTTP services and ComfyUI workflows.
 - [Pipelines](docs/pipelines.md) pass results between steps.
+- [Example: game assets](docs/game-assets.md) shows a whole pipeline with a check of the pictures, and how its run went.
 - [HTTP API](shared/api/openapi.json) describes `/api/v1` in OpenAPI.
 - [Tool manifest schema](shared/api/manifest.schema.json) defines the structure of `verso.json`.
 

@@ -6,6 +6,7 @@ picture, and the model writes a post about it. You describe the steps in a JSON 
 - [Run a ready pipeline](#run-a-ready-pipeline) · [Write your own](#write-your-own)
 - [The same for every item](#the-same-for-every-item) · [A step that decides what is next](#a-step-that-decides-what-is-next)
 - [When a step fails](#when-a-step-fails) · [Offer a pipeline as a form](#offer-a-pipeline-as-a-form) · [A draft](#a-draft)
+- [An example from start to finish: game assets](game-assets.md)
 
 ## Run a ready pipeline
 

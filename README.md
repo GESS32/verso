@@ -82,13 +82,24 @@ I haven’t tested NVIDIA yet. You install the engines and models yourself.
   </tr>
 </table>
 
+To pass the result of one tool to the next, build a [pipeline](docs/pipelines.md). Start it and allow engine changes once, and
+the station works through all steps by itself. In this run, one line became assets for a game:
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/media/game-assets-dark.svg">
+    <img src="docs/media/game-assets-light.svg" width="880" alt="One line became four game objects in 13.5 minutes: 22 steps, six engine starts and no actions by hand after the start. Each object has a picture, a 3D model and a card. Instead of bellows there is a bell.">
+  </picture>
+</p>
+
+[How it works, what went wrong and how to build it yourself](docs/game-assets.md). Verso has no official 3D tool yet: here the
+models come from a [tool of my own](docs/tools.md).
+
 <p align="center">
   <img src="docs/media/notch.gif" width="640" alt="The state and the load of the station in the MacBook notch">
   <br><sub>With <a href="https://github.com/Ebullioscopic/Atoll">Atoll</a>, Deck shows the station’s load
   in the MacBook notch.</sub>
 </p>
-
-To pass the result of one tool to the next, build a [pipeline](docs/pipelines.md).
 
 ## Install
 
