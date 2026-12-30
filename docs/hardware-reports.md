@@ -9,9 +9,11 @@ may well work: I have no report about it yet. [Send one](#send-a-report).
 |---|---|---|---|
 | Ubuntu 26.04, x86-64, Linux 7.0 | AMD Radeon RX 9070 XT, 16 GB; ROCm 7.1, Mesa 26.0 | The package, the queue, switching engines, the sandbox with the GPU, the tools below | December 2026, by [the author](https://github.com/GESS32) |
 
-Installing the package and running a first job was also tested in clean containers, without a GPU and without systemd:
-Ubuntu 24.04 and 26.04 on ARM64 with version 0.0.1. The service and the sandbox were tested on Ubuntu 24.04 in a virtual
-machine as well, with its own kernel and AppArmor.
+Without a GPU, the [Quickstart](quickstart.md) was followed from installation to removal in clean virtual machines with
+Ubuntu Server 24.04 and 26.04 on x86-64, version 0.0.1-rc.4: the service, the sandbox, a first job and pairing one with the
+other. On 26.04 also updates, transcription on the CPU and chat with llama.cpp.
+
+On ARM64, only the installation, the service and a first job were tested, in clean containers with Ubuntu 24.04 and 26.04.
 
 Not tested yet:
 

@@ -12,14 +12,6 @@
 
 ## 安装
 
-> [!IMPORTANT]
-> 0.0.1 版尚未发布。目前只有预发布版 `0.0.1-rc.4`，位于 `beta` 渠道。
-> 想试用的话，请用下面这条命令代替后文的安装脚本命令：
->
-> ```sh
-> curl -fsSL https://gess32.github.io/verso/install.sh | VERSO_CHANNEL=beta sh
-> ```
-
 选择一种方式来安装 Verso Station 和 Verso CLI。
 
 - 想通过 apt 更新，就运行安装脚本。它会添加 Verso 带签名的 apt 软件源。

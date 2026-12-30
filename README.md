@@ -91,16 +91,6 @@ To pass the result of one tool to the next, build a [pipeline](docs/pipelines.md
 
 ## Install
 
-> [!IMPORTANT]
-> Version 0.0.1 isn’t out yet. For now there is only a prerelease of Verso Station and Verso CLI, `0.0.1-rc.4`, in the `beta` channel.
-> To try it, run this instead of the first command below:
->
-> ```sh
-> curl -fsSL https://gess32.github.io/verso/install.sh | VERSO_CHANNEL=beta sh
-> ```
->
-> Without the script, write `beta` instead of `stable`. Verso Deck and the `brew` commands will come with 0.0.1.
-
 ### Verso Station
 
 Open a terminal on Ubuntu 24.04 or newer (x86-64 or [ARM64](#hardware)). You’ll need Linux 6.2 or newer and `sudo`.
