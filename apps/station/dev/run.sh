@@ -84,7 +84,7 @@ name=
 set -- $pids; failed=
 for s in $SCENARIOS; do
     wait "$1" || failed="$failed $s"; shift
-    grep -v '^All checks passed' "$OUT/$s" || true
+    grep -av '^All checks passed' "$OUT/$s" || true   # -a: a log cut while the server writes it has zero bytes
 done
 rm -rf "$OUT"
 if [ -n "$failed" ]; then echo "FAILED:$failed" >&2; exit 1; fi

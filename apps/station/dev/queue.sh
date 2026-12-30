@@ -263,8 +263,9 @@ grep -q "^img" <(verso station status) && grep -q "img .*running" <(verso statio
 P1=$(verso pipelines create pipe.json); P2=$(verso pipelines create pipe.json)
 verso pipelines wait "$P1" --timeout 60s >/dev/null 2>&1 && verso pipelines wait "$P2" --timeout 60s >/dev/null 2>&1 ||
     bad "pipelines: did not finish"
-order=$(for p in $P1 $P2; do verso pipelines view "$p" --json | jq -r '.nodes[] | .run.started_at + " " + .step_id'; done |
-    sort | cut -d' ' -f2 | tr '\n' ' ')
+# the time has no zeros at its end, and as text 1.57Z comes after 1.574Z: compared without the Z
+order=$(for p in $P1 $P2; do verso pipelines view "$p" --json | jq -r '.nodes[] | (.run.started_at | rtrimstr("Z")) + " " + .step_id'; done |
+    LC_ALL=C sort | cut -d' ' -f2 | tr '\n' ' ')
 [ "$order" = "ask ask draw draw post post " ] || bad "pipelines: steps did not group by engine: $order"
 [ "$(grep -c "^starting engine" log)" = 3 ] || bad "pipelines: engines started $(grep -c "^starting engine" log) times"
 stop
