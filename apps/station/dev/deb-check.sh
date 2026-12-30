@@ -24,7 +24,8 @@ bad() { echo "FAIL: package: $1"; cat /tmp/server.log; exit 1; }
 for _ in $(seq 50); do verso status >/dev/null 2>&1 && break; sleep 0.1; done
 verso status >/dev/null || bad "verso status without a profile"
 ffmpeg -nostdin -v error -f lavfi -i testsrc=d=2 -f lavfi -i sine=d=2 -shortest clip.mp4
-verso tools install /usr/share/verso/tools/extract-audio >/dev/null 2>&1 || bad "installing the official package"
+verso tools install /usr/share/verso/tools/extract-audio >install.log 2>&1 || bad "installing the official package"
+[ -s /tmp/old.deb ] || ! grep warning install.log || bad "a warning about an official tool"
 verso tools activate verso/extract-audio >/dev/null || bad "activating the official package"
 RUN=$(verso runs create verso/extract-audio --file video=clip.mp4 2>/dev/null)
 verso runs wait "$RUN" --timeout 1m --json >run.json || bad "the run"

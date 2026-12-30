@@ -1,21 +1,42 @@
-# Checks of a pull request and of main. The releases run the same ones first (workflow_call).
+# Checks of a pull request and of main. A release waits until the ones of its commit in main are green (checked.sh).
 # The checks themselves are scripts that run the same way on your computer, see CONTRIBUTING.md.
 name: CI
 on:
   pull_request:
   push:
     branches: [main]
-  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.event_name }}-${{ github.ref }}
+  # each commit of main has a run of its own: a release waits for it
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # A pull request runs the checks of the product it changes, main runs them all. A job that is skipped counts as passed,
+  # so without an answer from here everything runs.
+  changes:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      station: ${{ steps.changes.outputs.station }}
+      deck: ${{ steps.changes.outputs.deck }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2   # the merge of the pull request and main before it
+          persist-credentials: false
+      - id: changes
+        run: |
+          git diff --name-only --no-renames HEAD^1 HEAD >"$RUNNER_TEMP/files"
+          .github/scripts/changes.sh <"$RUNNER_TEMP/files" | tee -a "$GITHUB_OUTPUT"
+
   station:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.station != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -24,8 +45,23 @@ jobs:
           persist-credentials: false
       # Ubuntu's AppArmor forbids the namespaces of the tool sandbox inside the check's containers
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      # main fills the cache, pull requests only read it
+      - id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/verso-cache
+          key: rust-${{ hashFiles('apps/station/dev/Dockerfile') }}-${{ hashFiles('apps/station/Cargo.lock') }}
+          restore-keys: ${{ github.event_name == 'pull_request' && format('rust-{0}-', hashFiles('apps/station/dev/Dockerfile')) || '' }}
+      - run: .github/scripts/rust-cache.sh mount ~/verso-cache
       - run: apps/station/dev/run.sh cargo deny --locked check
       - run: apps/station/dev/run.sh
+      - if: github.event_name == 'push' && steps.cache.outputs.cache-hit != 'true'
+        run: .github/scripts/rust-cache.sh trim ~/verso-cache
+      - if: github.event_name == 'push' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/verso-cache
+          key: ${{ steps.cache.outputs.cache-primary-key }}
 
   # what a release does with the package, on every change of main: a failure should not wait for the release
   package:
@@ -40,13 +76,12 @@ jobs:
       # on the runner itself, a real Ubuntu; the containers of the next checks need the restriction off
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1 && apps/station/dev/kernel-check.sh --here
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - run: apps/station/dev/deb-check.sh ubuntu:24.04
-      - run: apps/station/dev/deb-check.sh ubuntu:26.04
-      - run: apps/station/dev/service-check.sh ubuntu:24.04
-      - run: apps/station/dev/service-check.sh ubuntu:26.04
+      - run: apps/station/dev/package-check.sh
       - run: apps/station/packaging/apt/test.sh
 
   deck:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.deck != 'false' }}
     runs-on: macos-26
     timeout-minutes: 30
     env:

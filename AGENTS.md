@@ -42,7 +42,7 @@ itself, or connect from another device. No text may suggest that a second device
 | `apps/station` | `apps/station/dev/run.sh dev/check.sh quick`, with the names of the scenarios it touches: `core`, `mock`, `lan`, `chat`, `comfyui`, `pipelines`, `station`, `trust`, `isolation`, `tools` |
 | `apps/station`, before a pull request | `apps/station/dev/run.sh` |
 | types in `verso-api` | the same; if a test says that a file in `shared/api` differs, it also names the command that updates it |
-| the Ubuntu package | `apps/station/dev/run.sh dev/deb.sh`, then `apps/station/dev/deb-check.sh`; for the service and upgrades `apps/station/dev/service-check.sh`, for the sandbox under Ubuntu's own kernel `apps/station/dev/kernel-check.sh` |
+| the Ubuntu package | `apps/station/dev/run.sh dev/deb.sh`, then `apps/station/dev/package-check.sh`: a clean install, the service and upgrades; for the sandbox under Ubuntu's own kernel `apps/station/dev/kernel-check.sh` |
 | `apps/deck/macos` | `apps/deck/macos/build-app.sh --check`; for its client also `apps/deck/macos/dev/verso-check.sh` |
 | dependencies of `apps/station` | `apps/station/dev/run.sh cargo deny --locked check` |
 | `apps/station/packaging/apt` | after building the package, `apps/station/packaging/apt/test.sh` |
