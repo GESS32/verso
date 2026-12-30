@@ -1,0 +1,20 @@
+[package]
+name = "verso-api"
+description = "Types of the public /api/v1 contract"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+aws-lc-rs = "1"
+semver.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+schemars = { version = "1", optional = true }
+
+[features]
+# JSON Schema of the contract types, for shared/api/openapi.json; the binaries are built without it.
+schema = ["dep:schemars"]

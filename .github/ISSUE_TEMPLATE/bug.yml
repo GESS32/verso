@@ -1,0 +1,50 @@
+name: Bug report
+description: Something in Verso does not work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for writing. [Troubleshooting](https://github.com/GESS32/verso/blob/main/docs/troubleshooting.md) may already have the answer.
+        English is preferred; Russian and Chinese are fine too.
+
+        **Issues are public.** Remove tokens, pairing codes, addresses and names. Report a vulnerability [privately](https://github.com/GESS32/verso/security/advisories/new).
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what you got. The exact text of an error helps most.
+    validations:
+      required: true
+  - type: dropdown
+    id: part
+    attributes:
+      label: Where
+      options:
+        - Verso Station
+        - Verso CLI
+        - Verso Deck
+        - A tool
+        - Documentation
+        - I am not sure
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The output of `verso status`. For Verso Deck, the version from Get Info in Finder. Write “unknown” if it does not start.
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System
+      description: The system of the station, and of the other device if the problem is there. The GPU, if it matters.
+      placeholder: Ubuntu 26.04, Linux 7.0, x86-64; AMD Radeon RX 9070 XT
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: The output of `verso doctor` and the lines around the error from `journalctl --user -u verso-station -n 50`.
+      render: text

@@ -1,0 +1,48 @@
+#!/bin/sh
+# Brings the package of Verso Station up to date, as root, for verso-station-upgrade@.service. It takes no arguments and
+# reads nothing from the one who asked: which package, and from where, is decided here and by apt, which checks the
+# signature. The answer goes to the socket on descriptor 0: "ok VERSION" or what went wrong. The station may be gone by
+# then, it restarts into the new version; the output of apt goes to the journal.
+set -u
+SOURCE=/etc/apt/sources.list.d/verso.sources
+export DEBIAN_FRONTEND=noninteractive NEEDRESTART_SUSPEND=1 LC_ALL=C.UTF-8
+
+answer() { echo "$1"; printf '%s\n' "$1" >&0 2>/dev/null || true; exit 0; }
+version() { dpkg-query -W -f '${Version}' "$package"; }
+installed() { [ "$(dpkg-query -W -f '${db:Status-Status}' "$package")" = installed ]; }
+# apt with its output in the journal and in $log
+apt() { apt-get "$@" </dev/null >"$log" 2>&1; code=$?; cat "$log"; return $code; }
+# somebody else's apt is at work: wait for it, five minutes in all
+busy() { tries=$((tries - 1)); [ $tries -gt 0 ] && grep -q 'Could not get lock' "$log" && sleep 5; }
+failed() { why=$(grep -m1 '^E: ' "$log"); answer "${why:-apt failed, see the system journal of the station}"; }
+
+# in a function: the package that is installed replaces this very file
+main() {
+    log=$(mktemp) || answer "no room for temporary files"
+    trap 'rm -f "$log"' EXIT
+    [ -f "$SOURCE" ] || answer "Verso's apt repository is not set up on the station"
+    package=$(dpkg-query -S /usr/bin/verso-station 2>/dev/null | cut -d: -f1)
+    [ -n "$package" ] || answer "the station was not installed from a package"
+    was=$(version) broken= stop= tries=60
+    # only Verso's own list: a broken repository of somebody else must not stand in the way
+    until apt update -o Dir::Etc::sourcelist="$SOURCE" -o Dir::Etc::sourceparts=/dev/null -o APT::Get::List-Cleanup=0 \
+        -o APT::Update::Error-Mode=any; do
+        busy || failed
+    done
+    until apt install -y --only-upgrade --no-remove --download-only "$package"; do busy || failed; done
+    # A shutdown ends all of the above at once, but must not cut dpkg in the middle of a package: it would stay broken
+    # until somebody repairs it by hand. So apt and all below it ignore the signal, TimeoutStopSec of the service gives
+    # the time, and the script only takes note of it.
+    trap 'stop=1' TERM
+    until (trap '' TERM; apt install -y --only-upgrade --no-remove -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold \
+        "$package"); do
+        [ -z "$stop" ] && busy && [ -z "$stop" ] || { broken=1; break; }
+    done
+    now=$(version)
+    # apt also fails when somebody else's package is broken: what counts is ours
+    [ -z "$broken" ] || { [ "$now" != "$was" ] && installed; } || failed
+    [ "$now" != "$was" ] || answer "the apt repository has no newer version yet"
+    answer "ok $now"
+}
+
+main

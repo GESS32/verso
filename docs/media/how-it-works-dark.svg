@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="392" viewBox="0 0 880 392" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+<rect x="0.5" y="0.5" width="879" height="391" rx="16" fill="#251E22" stroke="#382C31"/>
+<rect x="32" y="32" width="420" height="328" rx="12" fill="#402629" stroke="#FF8278"/>
+<text x="56" y="66" font-size="13" font-weight="400" fill="#AD989E" text-anchor="start">Your computer, one is enough</text>
+<text x="56" y="92" font-size="22" font-weight="700" fill="#F9EFF0" text-anchor="start">Verso Station</text>
+<text x="56" y="116" font-size="14" font-weight="400" fill="#AD989E" text-anchor="start">queue · engines · tools · files</text>
+<rect x="56" y="140" width="372" height="42" rx="10" fill="#251E22" stroke="#382C31"/>
+<text x="72" y="166" font-size="15" font-weight="600" fill="#F9EFF0" text-anchor="start">Verso CLI, coding agents</text>
+<text x="412" y="166" font-size="13" font-weight="400" fill="#AD989E" text-anchor="end">right on this computer</text>
+<rect x="56" y="192" width="372" height="42" rx="10" fill="#251E22" stroke="#382C31"/>
+<text x="72" y="218" font-size="15" font-weight="600" fill="#F9EFF0" text-anchor="start">Chat model</text>
+<text x="412" y="218" font-size="13" font-weight="400" fill="#AD989E" text-anchor="end">Strata or any OpenAI-compatible</text>
+<rect x="56" y="244" width="372" height="42" rx="10" fill="#251E22" stroke="#382C31"/>
+<text x="72" y="270" font-size="15" font-weight="600" fill="#F9EFF0" text-anchor="start">ComfyUI</text>
+<text x="412" y="270" font-size="13" font-weight="400" fill="#AD989E" text-anchor="end">image workflows</text>
+<rect x="56" y="296" width="372" height="42" rx="10" fill="#251E22" stroke="#382C31"/>
+<text x="72" y="322" font-size="15" font-weight="600" fill="#F9EFF0" text-anchor="start">Your tools</text>
+<text x="412" y="322" font-size="13" font-weight="400" fill="#AD989E" text-anchor="end">sandboxed scripts · HTTP services</text>
+<rect x="560" y="32" width="288" height="60" rx="12" fill="#33292D" stroke="#382C31"/>
+<text x="580" y="58" font-size="15" font-weight="600" fill="#F9EFF0" text-anchor="start">Verso Deck</text>
+<text x="580" y="78" font-size="13" font-weight="400" fill="#AD989E" text-anchor="start">Mac menu bar and notch</text>
+<line x1="452" x2="552" y1="62" y2="62" stroke="#AD989E" stroke-width="2"/><path d="M560,62 L551,57 V67 Z" fill="#AD989E"/><path d="M452,62 L461,57 V67 Z" fill="#AD989E"/>
+<rect x="560" y="112" width="288" height="60" rx="12" fill="#33292D" stroke="#382C31"/>
+<text x="580" y="138" font-size="15" font-weight="600" fill="#F9EFF0" text-anchor="start">Verso CLI</text>
+<text x="580" y="158" font-size="13" font-weight="400" fill="#AD989E" text-anchor="start">macOS, Linux</text>
+<line x1="452" x2="552" y1="142" y2="142" stroke="#AD989E" stroke-width="2"/><path d="M560,142 L551,137 V147 Z" fill="#AD989E"/><path d="M452,142 L461,137 V147 Z" fill="#AD989E"/>
+<rect x="560" y="192" width="288" height="60" rx="12" fill="#33292D" stroke="#382C31"/>
+<text x="580" y="218" font-size="15" font-weight="600" fill="#F9EFF0" text-anchor="start">Coding agents</text>
+<text x="580" y="238" font-size="13" font-weight="400" fill="#AD989E" text-anchor="start">Claude Code, Codex, OpenCode</text>
+<line x1="452" x2="552" y1="222" y2="222" stroke="#AD989E" stroke-width="2"/><path d="M560,222 L551,217 V227 Z" fill="#AD989E"/><path d="M452,222 L461,217 V227 Z" fill="#AD989E"/>
+<rect x="560" y="272" width="288" height="60" rx="12" fill="#33292D" stroke="#382C31" stroke-dasharray="6 5"/>
+<text x="580" y="298" font-size="15" font-weight="600" fill="#AD989E" text-anchor="start">Mobile apps</text>
+<text x="580" y="318" font-size="13" font-weight="400" fill="#AD989E" text-anchor="start">planned</text>
+<line x1="452" x2="552" y1="302" y2="302" stroke="#AD989E" stroke-width="2"/><path d="M560,302 L551,297 V307 Z" fill="#AD989E"/><path d="M452,302 L461,297 V307 Z" fill="#AD989E"/>
+<text x="704" y="366" font-size="12" font-weight="400" fill="#AD989E" text-anchor="middle">Other devices, if you like · home network or Tailscale</text>
+</svg>

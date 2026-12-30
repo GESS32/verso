@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 1000 1000" role="img" aria-labelledby="title">
+  <title id="title">VERSO — dark logo</title>
+  <defs>
+    <linearGradient id="front" gradientUnits="userSpaceOnUse" x1="190" y1="250" x2="670" y2="800"><stop stop-color="#FF8B79"/><stop offset="1" stop-color="#FF524A"/></linearGradient>
+    <linearGradient id="back" gradientUnits="userSpaceOnUse" x1="750" y1="245" x2="580" y2="620"><stop stop-color="#FF6659"/><stop offset="1" stop-color="#9B1828"/></linearGradient>
+    <linearGradient id="facet" gradientUnits="userSpaceOnUse" x1="610" y1="590" x2="460" y2="800"><stop stop-color="#FF826F"/><stop offset="1" stop-color="#FF524A"/></linearGradient>
+  </defs>
+  <path d="M160 242 H350 Q382 242 398 271 L500 458 L602 271 Q618 242 650 242 H840 L524 777 Q500 816 476 777 Z" fill="url(#front)"/>
+  <path d="M500 458 L602 271 Q618 242 650 242 H840 L640 591 C617 628 582 608 565 578 Z" fill="url(#back)"/>
+  
+</svg>

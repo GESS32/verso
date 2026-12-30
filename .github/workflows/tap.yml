@@ -1,0 +1,58 @@
+# Writes the formula of a published release into GESS32/homebrew-tap: docs/releasing.md
+# Deck: when the maintainer publishes its release. Station: called by its release. To repeat: Run workflow, on the tag.
+name: Homebrew tap
+on:
+  release:
+    types: [published]
+  workflow_call:
+    secrets:
+      TAP_DEPLOY_KEY:
+        required: true
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# both products write into one repository
+concurrency:
+  group: homebrew-tap
+  cancel-in-progress: false
+  queue: max   # without it a third release would cancel the one that waits
+
+env:
+  TAG: ${{ github.ref_name }}
+
+jobs:
+  formula:
+    runs-on: macos-26
+    timeout-minutes: 30
+    environment: homebrew-tap   # holds TAP_DEPLOY_KEY, which can write to the tap and nothing else
+    steps:
+      - run: test -n "$KEY" || { echo "::error::the environment homebrew-tap has no secret TAP_DEPLOY_KEY"; exit 1; }
+        env:
+          KEY: ${{ secrets.TAP_DEPLOY_KEY }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: GESS32/homebrew-tap
+          ssh-key: ${{ secrets.TAP_DEPLOY_KEY }}
+          path: tap
+      - run: |
+          site=https://github.com/GESS32/verso
+          case $TAG in
+            *-v*-*) echo "$TAG is a prerelease, the tap stays as it is"; exit ;;
+            deck-v*) name=verso-deck version=${TAG#deck-v} url=$site/archive/refs/tags/$TAG.tar.gz ;;
+            station-v*) name=verso version=${TAG#station-v}; url=$site/releases/download/$TAG/verso-$version-macos.tar.gz ;;
+            *) echo "::error::$TAG is not a release"; exit 1 ;;
+          esac
+          curl -fsSL --retry 5 --retry-all-errors "$url" -o "$RUNNER_TEMP/download"
+          .github/scripts/formula.sh "$name" "$version" "$RUNNER_TEMP/download" tap
+          cd tap
+          git add -A
+          if git diff --cached --quiet; then echo "the tap has it already"; exit; fi
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -q -m "$name $version"
+          ../.github/scripts/tap-check.sh . "$name"   # downloads the published file, as a user would
+          git push

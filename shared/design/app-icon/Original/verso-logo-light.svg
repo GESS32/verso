@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 1000 1000" role="img" aria-labelledby="title">
+  <title id="title">VERSO — light logo</title>
+  <defs>
+    <linearGradient id="front" gradientUnits="userSpaceOnUse" x1="190" y1="250" x2="670" y2="800"><stop stop-color="#FF997F"/><stop offset="1" stop-color="#E84A46"/></linearGradient>
+    <linearGradient id="back" gradientUnits="userSpaceOnUse" x1="750" y1="245" x2="580" y2="620"><stop stop-color="#C77D81"/><stop offset="1" stop-color="#59202F"/></linearGradient>
+    <linearGradient id="facet" gradientUnits="userSpaceOnUse" x1="610" y1="590" x2="460" y2="800"><stop stop-color="#FF826F"/><stop offset="1" stop-color="#E84A46"/></linearGradient>
+  </defs>
+  <path d="M160 242 H350 Q382 242 398 271 L500 458 L602 271 Q618 242 650 242 H840 L524 777 Q500 816 476 777 Z" fill="url(#front)"/>
+  <path d="M500 458 L602 271 Q618 242 650 242 H840 L640 591 C617 628 582 608 565 578 Z" fill="url(#back)"/>
+  <path d="M408 662 L640 591 L524 777 Q500 816 476 777 Z" fill="url(#facet)"/>
+</svg>

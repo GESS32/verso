@@ -1,0 +1,68 @@
+{
+  "$schema": "../../../../shared/api/manifest.schema.json",
+  "schema_version": 1,
+  "id": "example/comfyui-image",
+  "version": "1.0.0",
+  "title": "Image from text",
+  "titles": { "ru": "Картинка по описанию" },
+  "summary": "Draw a picture from a description with Z-Image Turbo in the station's ComfyUI",
+  "summaries": { "ru": "Нарисовать картинку по описанию: Z-Image Turbo в ComfyUI станции" },
+  "input": [
+    {
+      "name": "prompt",
+      "type": "string",
+      "title": "Description",
+      "titles": { "ru": "Описание" },
+      "required": true
+    },
+    {
+      "name": "aspect",
+      "type": "string",
+      "title": "Aspect ratio",
+      "titles": { "ru": "Соотношение сторон" },
+      "default": "1:1 (Square)",
+      "enum": [
+        "1:1 (Square)",
+        "3:2 (Photo)",
+        "2:3 (Portrait Photo)",
+        "16:9 (Widescreen)",
+        "9:16 (Portrait Widescreen)"
+      ],
+      "enum_titles": {
+        "1:1 (Square)": { "en": "1:1, square", "ru": "1:1, квадрат" },
+        "3:2 (Photo)": { "en": "3:2, photo", "ru": "3:2, фото" },
+        "2:3 (Portrait Photo)": { "en": "2:3, portrait photo", "ru": "2:3, вертикальное фото" },
+        "16:9 (Widescreen)": { "en": "16:9, widescreen", "ru": "16:9, широкий экран" },
+        "9:16 (Portrait Widescreen)": { "en": "9:16, portrait", "ru": "9:16, вертикальный экран" }
+      }
+    },
+    {
+      "name": "megapixels",
+      "type": "number",
+      "title": "Megapixels",
+      "titles": { "ru": "Мегапиксели" },
+      "minimum": 0.3,
+      "maximum": 2.0,
+      "default": 1.0
+    }
+  ],
+  "output": {
+    "description": "PNG image",
+    "media_types": [
+      "image/png"
+    ]
+  },
+  "timeout_seconds": 900,
+  "executor": {
+    "type": "comfyui",
+    "workflow": "workflow.json",
+    "inputs": {
+      "prompt": "5.text",
+      "aspect": "11.aspect_ratio",
+      "megapixels": "11.megapixels"
+    },
+    "random": [
+      "8.seed"
+    ]
+  }
+}

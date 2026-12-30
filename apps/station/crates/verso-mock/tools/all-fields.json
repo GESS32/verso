@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "id": "mock/all-fields",
+  "version": "1.0.0",
+  "title": "All field types",
+  "summary": "A form with every field type; returns what was entered",
+  "input": [
+    { "name": "prompt", "type": "string", "title": "Prompt", "description": "What to draw", "required": true },
+    { "name": "style", "type": "string", "title": "Style", "enum": ["photo", "anime", "sketch"], "enum_titles": { "photo": { "en": "Photo", "ru": "Фото" }, "anime": { "en": "Anime", "ru": "Аниме" }, "sketch": { "en": "Sketch", "ru": "Набросок" } }, "default": "photo" },
+    { "name": "steps", "type": "integer", "title": "Steps", "minimum": 1, "maximum": 50, "default": 20 },
+    { "name": "strength", "type": "number", "title": "Strength", "minimum": 0, "maximum": 1, "default": 0.75 },
+    { "name": "upscale", "type": "boolean", "title": "Upscale", "default": false },
+    { "name": "seed", "type": "integer", "title": "Seed" },
+    { "name": "image", "type": "file", "title": "Source image" },
+    { "name": "references", "type": "files", "title": "Reference images", "description": "Up to three, in their order", "maximum": 3 }
+  ],
+  "executor": { "type": "process", "command": "sh" }
+}

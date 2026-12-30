@@ -1,0 +1,116 @@
+{
+  "schema_version": 1,
+  "id": "verso/image-edit",
+  "version": "1.1.3",
+  "title": "Edit image",
+  "titles": { "ru": "Правка картинки", "zh": "编辑图片" },
+  "summary": "Change a picture by a text instruction with Qwen-Image-Edit in the station's ComfyUI",
+  "summaries": { "ru": "Изменить картинку по текстовой инструкции: Qwen-Image-Edit в ComfyUI станции", "zh": "按文字指令修改图片：使用工作站 ComfyUI 中的 Qwen-Image-Edit" },
+  "input": [
+    {
+      "name": "image",
+      "type": "file",
+      "title": "Picture",
+      "titles": { "ru": "Картинка", "zh": "图片" },
+      "required": true
+    },
+    {
+      "name": "prompt",
+      "type": "string",
+      "title": "Instruction",
+      "titles": { "ru": "Инструкция", "zh": "指令" },
+      "description": "What to change, for example: remove the person on the left",
+      "descriptions": { "ru": "Что изменить, например: убери человека слева", "zh": "要修改什么，例如：去掉左边的人" },
+      "required": true
+    },
+    {
+      "name": "megapixels",
+      "type": "number",
+      "title": "Megapixels",
+      "titles": { "ru": "Мегапиксели", "zh": "百万像素" },
+      "default": 1.0,
+      "minimum": 0.3,
+      "maximum": 2.0
+    },
+    {
+      "name": "seed",
+      "type": "integer",
+      "title": "Seed",
+      "titles": { "ru": "Сид", "zh": "随机种子" },
+      "minimum": 0
+    }
+  ],
+  "settings": [
+    {
+      "name": "diffusion_model",
+      "type": "string",
+      "title": "Diffusion model",
+      "titles": { "ru": "Модель диффузии", "zh": "扩散模型" },
+      "description": "A file in ComfyUI's models/diffusion_models",
+      "descriptions": { "ru": "Файл в папке ComfyUI models/diffusion_models", "zh": "ComfyUI 的 models/diffusion_models 文件夹中的文件" },
+      "default": "qwen_image_edit_2511_fp8_e4m3fn_scaled_lightning_comfyui_4steps_v1.0.safetensors"
+    },
+    {
+      "name": "text_encoder",
+      "type": "string",
+      "title": "Text encoder",
+      "titles": { "ru": "Текстовый энкодер", "zh": "文本编码器" },
+      "description": "A file in ComfyUI's models/text_encoders",
+      "descriptions": { "ru": "Файл в папке ComfyUI models/text_encoders", "zh": "ComfyUI 的 models/text_encoders 文件夹中的文件" },
+      "default": "qwen_2.5_vl_7b_fp8_scaled.safetensors"
+    },
+    {
+      "name": "vae",
+      "type": "string",
+      "title": "VAE",
+      "titles": { "ru": "VAE", "zh": "VAE" },
+      "description": "A file in ComfyUI's models/vae",
+      "descriptions": { "ru": "Файл в папке ComfyUI models/vae", "zh": "ComfyUI 的 models/vae 文件夹中的文件" },
+      "default": "qwen_image_vae.safetensors"
+    },
+    {
+      "name": "steps",
+      "type": "integer",
+      "title": "Steps",
+      "titles": { "ru": "Шаги", "zh": "步数" },
+      "description": "4 for a Lightning model, about 20 for the full one",
+      "descriptions": { "ru": "4 для модели Lightning, около 20 для полной", "zh": "Lightning 模型用 4，完整模型约 20" },
+      "default": 4,
+      "minimum": 1,
+      "maximum": 50
+    }
+  ],
+  "output": {
+    "description": "PNG image",
+    "media_types": [
+      "image/png"
+    ]
+  },
+  "llm": {
+    "group": "images",
+    "name": "edit_image",
+    "description": "Changes a picture by a text instruction; returns one PNG image as a file by artifact_id. Call it when the user asks to alter a picture they have. The input picture is given as {\"artifact_id\"} of an earlier result or {\"upload_id\": \"attachment:1\"} for a file the user attached. Slow and uses the GPU; may wait for the user's consent while the chat model holds the GPU.",
+    "default": true,
+    "result": { "max_chars": 300 }
+  },
+  "timeout_seconds": 900,
+  "executor": {
+    "type": "comfyui",
+    "workflow": "workflow.json",
+    "inputs": {
+      "image": "100.image",
+      "prompt": "5.prompt",
+      "megapixels": "101.megapixels",
+      "seed": "8.seed"
+    },
+    "random": [
+      "8.seed"
+    ],
+    "settings": {
+      "diffusion_model": "1.unet_name",
+      "text_encoder": "3.clip_name",
+      "vae": "4.vae_name",
+      "steps": "8.steps"
+    }
+  }
+}

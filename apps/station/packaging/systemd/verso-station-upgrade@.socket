@@ -1,0 +1,17 @@
+# Lets one user's station install new versions of itself without a password. Off until an administrator turns it on:
+#   sudo systemctl enable --now verso-station-upgrade@USER.socket      off again: disable --now
+# All a connection can do is start the service of the same name, which reads nothing from it.
+[Unit]
+Description=Verso Station of %i may install its new versions
+
+[Socket]
+ListenStream=/run/verso-station/upgrade-%i.sock
+SocketUser=%i
+SocketMode=0600
+DirectoryMode=0755
+Accept=yes
+MaxConnections=1
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

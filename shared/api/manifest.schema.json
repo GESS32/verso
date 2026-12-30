@@ -1,0 +1,700 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Verso tool manifest (verso.json)",
+  "description": "A tool package manifest, `verso.json`. The JSON Schema made from these types (`shared/api/manifest.schema.json`) helps\nan editor; the full check is `verso tools validate`.",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "description": "The JSON Schema for editors; the server ignores it.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "writeOnly": true
+    },
+    "schema_version": {
+      "description": "The manifest format: 1.",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0,
+      "const": 1
+    },
+    "id": {
+      "description": "`author/tool`: lowercase letters, digits and hyphens.",
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,63}/[a-z0-9][a-z0-9-]{0,63}$"
+    },
+    "version": {
+      "description": "Semantic version: `1.0.0`.",
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?$"
+    },
+    "title": {
+      "description": "Name in the catalog.",
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "titles": {
+      "description": "`title` in other languages (`language code → name`, the code in lowercase): the server gives a client the one\nits `Accept-Language` asks for.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "summary": {
+      "description": "One line about what the tool does.",
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "summaries": {
+      "description": "`summary` in other languages, as `titles`.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "platforms": {
+      "description": "The operating systems the tool runs on; an empty list means any.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Platform"
+      },
+      "default": []
+    },
+    "min_server_version": {
+      "description": "The oldest server version the tool works with.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?$",
+      "default": null
+    },
+    "input": {
+      "description": "Input fields; their order is the order in client forms.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Field"
+      },
+      "default": []
+    },
+    "output": {
+      "description": "What the user gets.",
+      "$ref": "#/$defs/Output",
+      "default": {
+        "description": null,
+        "media_types": [],
+        "result": {}
+      }
+    },
+    "timeout_seconds": {
+      "description": "Time limit of a run; none means no limit.",
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint64",
+      "minimum": 1,
+      "default": null
+    },
+    "engine": {
+      "description": "The station engine the tool needs (`engine_id` in `/station`): the server starts it through the station\ndriver before a run. A ComfyUI workflow needs an engine of the kind `images`, a chat question one of the kind\n`chat`, without saying so.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[A-Za-z0-9._-]{1,64}$",
+      "default": null
+    },
+    "light": {
+      "description": "A light tool, such as a web search: its runs go beside the queue instead of waiting behind long work, up to\na few at once. It takes a process or an HTTP service, no station engine and `timeout_seconds` of at most\n[`LIGHT_TIMEOUT`]; an isolated process gets no GPU.",
+      "type": "boolean",
+      "default": false
+    },
+    "gpu": {
+      "description": "`false` for a heavy tool that leaves the GPU alone, such as cutting a video on the processor: its runs go\nbeside the work on the GPU, one at a time, and an isolated process gets no GPU. Not with a station engine.\n`\"{setting.NAME}\"` leaves it to a boolean setting: a speech recognizer may work on either.",
+      "$ref": "#/$defs/Gpu",
+      "default": true
+    },
+    "llm": {
+      "description": "The tool for models: the server offers it at `/mcp` (Model Context Protocol) under this name and in the chat\nloop of `/v1`. A heavy tool may take files: the model gives one by the `artifact_id` of an earlier result.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Llm"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "settings": {
+      "description": "Values of this machine, such as model files: the administrator sets them on the server, clients do not see\nthem. Each has a default or is required; a required one makes the tool unavailable until it is set.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Field"
+      },
+      "default": []
+    },
+    "executor": {
+      "description": "How the server runs the tool.",
+      "$ref": "#/$defs/Executor"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "id",
+    "version",
+    "title",
+    "summary",
+    "executor"
+  ],
+  "$defs": {
+    "Platform": {
+      "type": "string",
+      "enum": [
+        "linux",
+        "macos",
+        "windows"
+      ]
+    },
+    "Field": {
+      "description": "An input field or a setting.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "Lowercase letters, digits and underscores, starting with a letter.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "$ref": "#/$defs/FieldType"
+        },
+        "title": {
+          "description": "Label in client forms.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "titles": {
+          "description": "`title` in other languages, as `titles` of the manifest; a model always gets the English one.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "description": {
+          "description": "Hint under the field.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "descriptions": {
+          "description": "`description` in other languages.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "required": {
+          "type": "boolean",
+          "default": false
+        },
+        "default": {
+          "description": "A value of the field's type; a file has none. A setting needs a default or `\"required\": true`.",
+          "default": null
+        },
+        "enum": {
+          "description": "Allowed values of a string field.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "default": null
+        },
+        "enum_titles": {
+          "description": "What client forms show instead of a value of `enum`: `value → language code → text`, the English one is\nrequired. A value without a title is shown as it is; a model always gets the values.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "minimum": {
+          "description": "Lower bound of a number field; of a `files` field, how many files it needs at least.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "default": null
+        },
+        "maximum": {
+          "description": "Upper bound of a number field; of a `files` field, how many files it takes, 100 if not set.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "default": null
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "type"
+      ]
+    },
+    "FieldType": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "string",
+            "integer",
+            "number",
+            "boolean"
+          ]
+        },
+        {
+          "description": "An uploaded file: input fields only.",
+          "type": "string",
+          "const": "file"
+        },
+        {
+          "description": "Several uploaded files in their order: input fields only.",
+          "type": "string",
+          "const": "files"
+        },
+        {
+          "description": "An absolute path on the server: settings only.",
+          "type": "string",
+          "const": "path"
+        }
+      ]
+    },
+    "Output": {
+      "type": "object",
+      "properties": {
+        "description": {
+          "description": "What the result is.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "media_types": {
+          "description": "Media types of the result files, such as `image/png`.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "result": {
+          "description": "Fields of `result` and what each of them is, for pipelines: a step refers to one as `{{step.field}}`, and a\ndraft that names a field not listed here is refused.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {}
+        }
+      },
+      "additionalProperties": false
+    },
+    "Gpu": {
+      "description": "Whether a tool works on the GPU.",
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "description": "`{setting.NAME}`: as the administrator of the station sets it.",
+          "type": "string",
+          "pattern": "^\\{setting\\.[^{}]+\\}$"
+        }
+      ]
+    },
+    "Llm": {
+      "description": "How a model sees the tool.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "The tool name the model calls, such as `web_search`: lowercase letters, digits and underscores.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,63}$"
+        },
+        "description": {
+          "description": "What the tool does and when to call it, for the model, in English; the summary when absent.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 400,
+          "default": null
+        },
+        "group": {
+          "description": "The group a client switches on and off, such as `web`; `station` is reserved for the built-in tools.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,31}$"
+        },
+        "group_title": {
+          "description": "Name of the group in clients, for a group the server does not name itself; the first tool of the group that\ngives one names it.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "\\S"
+        },
+        "group_titles": {
+          "description": "`group_title` in other languages, as `titles`.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "confirm": {
+          "description": "What a client asks a person before switching the group on, such as whose rules the tool may break.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "\\S"
+        },
+        "confirms": {
+          "description": "`confirm` in other languages, as `titles`.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "default": {
+          "description": "Whether models see the tool after installation; the station owner can change it later.",
+          "type": "boolean",
+          "default": true
+        },
+        "result": {
+          "description": "The part of the result the model gets; the whole result when absent.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LlmResult"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "omit": {
+          "description": "Names of the inputs a model is not shown: an upscaler that takes `image2` … `image8` offers one of them to a\nmodel and the rest are dropped from the declaration it sees. Each is an input of the tool that is not\nrequired, since a model must be able to leave it out.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "group"
+      ]
+    },
+    "LlmResult": {
+      "description": "A shorter result for a model, whose context is dear: a search engine answers with 30 KB, the model needs 5 KB.",
+      "type": "object",
+      "properties": {
+        "keep": {
+          "description": "The keys of the result object to keep; all when empty.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "limit": {
+          "description": "Lists in the result keep at most this many items.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint",
+          "minimum": 1,
+          "default": null
+        },
+        "item_keys": {
+          "description": "Objects in those lists keep only these keys; all when empty.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "max_chars": {
+          "description": "Longer strings are cut to this many characters.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint",
+          "minimum": 1,
+          "default": null
+        }
+      },
+      "additionalProperties": false
+    },
+    "Executor": {
+      "oneOf": [
+        {
+          "description": "A program on the server's machine, in a sandbox.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "process"
+            },
+            "command": {
+              "description": "A program from PATH or `{package}/...`.",
+              "type": "string"
+            },
+            "args": {
+              "description": "Arguments with placeholders: `{input.name}`, `{input.name.stem}`, `{output}`, `{package}`, `{setting.name}`.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Arg"
+              },
+              "default": []
+            },
+            "requires": {
+              "description": "Other programs the tool cannot work without.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": []
+            },
+            "network": {
+              "description": "The tool reaches the internet and the local network, but not the services on the loopback of the\nserver's machine. Without it the tool has only a loopback of its own.",
+              "type": "boolean",
+              "default": false
+            },
+            "busy_exit_code": {
+              "description": "The program exits with this code when something it needs is busy, such as the GPU: the run goes back\nto the queue and is tried again later.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int32",
+              "minimum": 1,
+              "maximum": 255,
+              "default": null
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "command"
+          ]
+        },
+        {
+          "description": "An HTTP service: the input goes as JSON in a POST, or as a form or query parameters (`encoding`).",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "http"
+            },
+            "url": {
+              "description": "`http://` or `https://` address of the service. Constant parameters can be in its query string.",
+              "type": "string",
+              "pattern": "^https?://"
+            },
+            "encoding": {
+              "description": "How the input is sent.",
+              "$ref": "#/$defs/Encoding",
+              "default": "json"
+            },
+            "filename": {
+              "description": "Result file name if the service responds with something other than JSON.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "url"
+          ]
+        },
+        {
+          "description": "A ComfyUI workflow in the API format, sent to the server's ComfyUI (`--comfyui-url`).",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "comfyui"
+            },
+            "workflow": {
+              "description": "A JSON file in the package.",
+              "type": "string"
+            },
+            "inputs": {
+              "description": "Input field → `node.input` in the workflow. A file is uploaded to ComfyUI as an image.",
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              },
+              "default": {}
+            },
+            "random": {
+              "description": "`node.input` that get a random number if no input field set them, such as a sampler's seed.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": []
+            },
+            "settings": {
+              "description": "Setting → `node.input`, such as the model file of a loader.",
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              },
+              "default": {}
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "workflow"
+          ]
+        },
+        {
+          "description": "One question to the server's chat engine (`--chat-url`): the answer becomes `answer.txt` and `result.answer`.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "chat"
+            },
+            "prompt": {
+              "description": "The string field with the question.",
+              "type": "string"
+            },
+            "files": {
+              "description": "File fields sent along: pictures as images, PDF as a file, anything else as text.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": []
+            },
+            "system": {
+              "description": "A string field with the system instruction.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "json": {
+              "description": "A boolean field: when true, the answer must be a JSON object and its fields join the result.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "max_tokens": {
+              "description": "The longest answer, reasoning included.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "minimum": 0,
+              "default": null
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "prompt"
+          ]
+        }
+      ]
+    },
+    "Arg": {
+      "anyOf": [
+        {
+          "description": "One argument, with placeholders.",
+          "type": "string"
+        },
+        {
+          "description": "Arguments added if the field is set and is not `false`, or if it equals `equals`.",
+          "$ref": "#/$defs/When"
+        }
+      ]
+    },
+    "When": {
+      "type": "object",
+      "properties": {
+        "if": {
+          "description": "The input field.",
+          "type": "string"
+        },
+        "equals": {
+          "description": "The value the field must have; without it, the field must be set and not `false`.",
+          "default": null
+        },
+        "args": {
+          "description": "The arguments to add.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "if",
+        "args"
+      ]
+    },
+    "Encoding": {
+      "description": "How an HTTP tool sends its input to the service.",
+      "oneOf": [
+        {
+          "description": "POST with a JSON body.",
+          "type": "string",
+          "const": "json"
+        },
+        {
+          "description": "POST with an `application/x-www-form-urlencoded` body.",
+          "type": "string",
+          "const": "form"
+        },
+        {
+          "description": "GET with the input fields added to the query string of `url`.",
+          "type": "string",
+          "const": "query"
+        }
+      ]
+    }
+  }
+}

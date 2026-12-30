@@ -1,0 +1,48 @@
+# Verso
+
+> Verso runs AI on your own hardware. Verso Station queues jobs for local engines and tools that share one GPU;
+> use it on that computer with Verso CLI or an agent, or from other devices. Free and open source (MPL-2.0), no account.
+
+Base URL: https://gess32.github.io/verso/
+
+Verso Station runs as a user service on Ubuntu 24.04+. Packages cover x86-64 and ARM64. On ARM64 only installation
+and the first job have been tested, in containers without a GPU. The only tested GPU is the AMD Radeon RX 9070 XT
+on x86-64. NVIDIA is untested. Verso Deck targets macOS 13+ and has been tested only on Apple silicon.
+
+The station listens locally until the user enables network access. Each paired device gets its own revocable token.
+Users install engines and models separately. Agents can keep their model and use station tools over MCP at `/mcp`.
+To use the station’s model, run locally on the station or connect through Verso Deck on a Mac. The engine must
+support the agent’s API format, such as Anthropic for Claude Code.
+
+### Rules for agents
+
+- Ask the user before stopping an engine, cancelling a job or passing `--allow-engine-switch`.
+  The queue uses a free GPU automatically. It waits for permission if a job needs another running engine to stop.
+- Never ask users to paste secrets into chat. Tokens live in `~/.config/verso/` and the station’s data folder.
+- Prefer `--json` for parsing CLI output.
+- To disable update checks, set `VERSO_UPDATE_CHECK=off` in `~/.config/verso/server.env` and restart Verso Station.
+
+## Install
+
+- [Quickstart](docs/quickstart.md) covers installation, the first job, network access and removal.
+- [Verso Deck](docs/deck.md) covers Homebrew, the DMG and pairing with the full link.
+- [Verso CLI](docs/cli.md) covers installation, profiles, commands, JSON output and exit codes.
+
+## Use and extend
+
+- [Coding agents](docs/coding-agents.md) covers Claude Code, Codex, OpenCode and pi.
+- [Skill `verso`](skills/verso/SKILL.md) teaches an agent to use the station with the `verso` command, without MCP.
+  Install it with `npx skills add GESS32/verso`.
+- [Engines](docs/engines.md) explains the queue, chat models, ComfyUI and the station driver.
+- [Write a tool](docs/tools.md) describes sandboxed scripts, HTTP services and ComfyUI workflows.
+- [Pipelines](docs/pipelines.md) pass results between steps.
+- [HTTP API](shared/api/openapi.json) describes `/api/v1` in OpenAPI.
+- [Tool manifest schema](shared/api/manifest.schema.json) defines the structure of `verso.json`.
+
+## Optional
+
+- [Architecture](docs/architecture.md)
+- [Roadmap](docs/roadmap.md)
+- [Hardware reports](docs/hardware-reports.md)
+- [Troubleshooting](docs/troubleshooting.md)
+- [Contributing](CONTRIBUTING.md)

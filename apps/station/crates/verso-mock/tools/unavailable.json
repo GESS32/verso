@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "id": "mock/unavailable",
+  "version": "1.0.0",
+  "title": "Unavailable tool",
+  "summary": "Shows the reason why a tool is unavailable",
+  "executor": { "type": "http", "url": "http://127.0.0.1:9/" }
+}

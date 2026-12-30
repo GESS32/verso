@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "id": "verso/run-python",
+  "version": "1.2.2",
+  "title": "Run Python",
+  "titles": { "ru": "Выполнить Python", "zh": "运行 Python" },
+  "summary": "Run a short Python 3 program in the sandbox: calculations, tables, charts",
+  "summaries": { "ru": "Выполнить короткую программу на Python 3 в песочнице: расчёты, таблицы, графики", "zh": "在沙盒中运行简短的 Python 3 程序：计算、处理表格、绘制图表" },
+  "platforms": [
+    "linux"
+  ],
+  "input": [
+    {
+      "name": "code",
+      "type": "string",
+      "title": "Code",
+      "titles": { "ru": "Код", "zh": "代码" },
+      "description": "A short Python 3 program; its stdout comes back to the model",
+      "descriptions": { "ru": "Короткая программа на Python 3; её вывод станет результатом", "zh": "简短的 Python 3 程序；其输出即为结果" },
+      "required": true
+    },
+    {
+      "name": "files",
+      "type": "files",
+      "title": "Files",
+      "titles": { "ru": "Файлы", "zh": "文件" },
+      "description": "Files the program reads from its current directory under their own names; a repeated name gets a number: clip.mp4, clip-2.mp4",
+      "descriptions": { "ru": "Программа прочитает их из текущей папки под их же именами; одинаковые получат номер: clip.mp4, clip-2.mp4", "zh": "程序会在当前文件夹中按原文件名读取；重名文件会加上编号：clip.mp4、clip-2.mp4" }
+    }
+  ],
+  "output": {
+    "result": {"stdout": "What the program printed", "exit_code": "0 when the program ended well; in a pipeline any other code fails the step"},
+    "description": "The program's stdout plus the files it wrote, returned by artifact_id"
+  },
+  "timeout_seconds": 60,
+  "light": true,
+  "llm": {
+    "group": "code",
+    "name": "run_python",
+    "default": true,
+    "description": "Runs a Python 3 program without internet. Print what you need: it comes back as stdout; files it writes to the current directory come back by artifact_id. That directory starts empty at every call: give each file the program reads, also one an earlier call made, in `files`. numpy, pandas, matplotlib and ffmpeg only if the station has them.",
+    "result": {
+      "max_chars": 4000
+    }
+  },
+  "executor": {
+    "type": "process",
+    "command": "python3",
+    "args": [
+      "{package}/run_python.py",
+      "{output}"
+    ],
+    "requires": [
+      "python3"
+    ]
+  }
+}

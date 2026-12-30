@@ -1,0 +1,16 @@
+# Verso documentation
+
+- [Install Verso and run your first job on this computer](quickstart.md)
+- [Connect another computer to the station](quickstart.md#home-network)
+- [Use Verso Deck from the menu bar on a Mac](deck.md)
+- [Run jobs and manage devices with Verso CLI](cli.md)
+- [Let engines share one GPU](engines.md)
+- [Choose an official tool and see what it needs](../apps/station/tools/README.md)
+- [Give a coding agent access to the station’s tools or model](coding-agents.md)
+- [Write your own tool](tools.md)
+- [Connect tools in a pipeline](pipelines.md)
+- [Find out why something failed](troubleshooting.md)
+- [See how the station works](architecture.md)
+- [Check tested hardware or report your results](hardware-reports.md)
+- [See what’s planned](roadmap.md)
+- [Prepare a release](releasing.md)

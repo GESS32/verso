@@ -1,0 +1,23 @@
+# Verso Station for one user: systemctl --user enable --now verso-station
+# Settings are environment variables in ~/.config/verso/server.env, for example VERSO_LISTEN_HTTPS=192.168.1.10:8443
+# (verso-station --help lists them). To keep it running without a login session: loginctl enable-linger
+[Unit]
+Description=Verso Station: AI jobs and tools on this computer
+After=network-online.target
+
+[Service]
+# the station says when it takes requests, so the command after `systemctl start` finds it
+Type=notify
+TimeoutStartSec=5min
+EnvironmentFile=-%h/.config/verso/server.env
+ExecStart=/usr/bin/verso-station
+Restart=on-failure
+# the station exits with it when a new version is installed and nothing is in progress (crates/verso-station/src/restart.rs)
+RestartForceExitStatus=75
+# tells it so: a unit without these two lines would leave the station stopped
+Environment=VERSO_RESTARTS=1
+SuccessExitStatus=75
+RestartSec=5
+
+[Install]
+WantedBy=default.target

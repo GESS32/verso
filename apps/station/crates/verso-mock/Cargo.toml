@@ -1,0 +1,21 @@
+[package]
+name = "verso-mock"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+verso-api.workspace = true
+verso-station = { path = "../verso-station" }
+anyhow.workspace = true
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
+clap.workspace = true
+futures-util.workspace = true
+mime_guess = { version = "2", default-features = false }
+rusqlite = { version = "0.44", features = ["bundled"] }
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+tokio.workspace = true

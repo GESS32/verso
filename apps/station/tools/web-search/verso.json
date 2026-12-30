@@ -1,0 +1,79 @@
+{
+  "$schema": "../../../../shared/api/manifest.schema.json",
+  "schema_version": 1,
+  "id": "verso/web-search",
+  "version": "1.1.4",
+  "title": "Web search",
+  "titles": { "ru": "Поиск в интернете", "zh": "网页搜索" },
+  "summary": "Search the internet through the station's SearXNG: titles, links and snippets",
+  "summaries": { "ru": "Поиск в интернете через SearXNG станции: заголовки, ссылки и отрывки", "zh": "通过工作站的 SearXNG 搜索互联网：标题、链接和摘要" },
+  "input": [
+    {
+      "name": "q",
+      "type": "string",
+      "title": "Query",
+      "titles": { "ru": "Запрос", "zh": "搜索词" },
+      "description": "What to search for, as typed into a search engine",
+      "descriptions": { "ru": "Что искать, как в строке поисковика", "zh": "要搜索的内容，与在搜索引擎中输入的一样" },
+      "required": true
+    },
+    {
+      "name": "language",
+      "type": "string",
+      "title": "Language",
+      "titles": { "ru": "Язык", "zh": "语言" },
+      "description": "Language of the results, such as ru or en; auto guesses it from the query, all takes any",
+      "descriptions": { "ru": "Язык результатов, например ru или en; auto — определить по запросу, all — любой", "zh": "结果的语言，例如 zh 或 en；auto 根据搜索词判断，all 不限语言" },
+      "default": "auto"
+    },
+    {
+      "name": "time_range",
+      "type": "string",
+      "title": "Period",
+      "titles": { "ru": "Период", "zh": "时间范围" },
+      "description": "Only pages from the last day, week, month or year",
+      "descriptions": { "ru": "Только страницы за последний день, неделю, месяц или год", "zh": "只显示最近一天、一周、一个月或一年的网页" },
+      "enum": ["day", "week", "month", "year"],
+      "enum_titles": {
+        "day": { "en": "Day", "ru": "День", "zh": "一天内" },
+        "week": { "en": "Week", "ru": "Неделя", "zh": "一周内" },
+        "month": { "en": "Month", "ru": "Месяц", "zh": "一个月内" },
+        "year": { "en": "Year", "ru": "Год", "zh": "一年内" }
+      }
+    },
+    {
+      "name": "pageno",
+      "type": "integer",
+      "title": "Page",
+      "titles": { "ru": "Страница", "zh": "页码" },
+      "description": "Next results: 2, 3 and so on",
+      "descriptions": { "ru": "Следующие результаты: 2, 3 и так далее", "zh": "后续结果：2、3，依此类推" },
+      "minimum": 1,
+      "default": 1
+    }
+  ],
+  "output": {
+    "result": {"results": "Found pages: title, url and content of each"},
+    "description": "SearXNG's answer: results with title, url and content, about 30 KB"
+  },
+  "timeout_seconds": 15,
+  "light": true,
+  "llm": {
+    "group": "web",
+    "confirm": "Search goes through the station's SearXNG, which reads ordinary search result pages; the search engines' rules may forbid such automated queries.",
+    "confirms": { "ru": "Поиск идёт через SearXNG станции, который читает обычные страницы выдачи; правила поисковиков могут запрещать такие автоматические запросы.", "zh": "搜索通过工作站的 SearXNG 进行，它读取普通的搜索结果页面；搜索引擎的规则可能禁止此类自动查询。" },
+    "name": "web_search",
+    "description": "Search the internet. Returns the top 5 results: title, url, a short snippet (content) and publishedDate when known. Snippets may be stale or partial: read the pages that answer with web_read before relying on them. For news or anything that changes, set time_range.",
+    "result": {
+      "keep": ["results", "unresponsive_engines"],
+      "limit": 5,
+      "item_keys": ["title", "url", "content", "publishedDate"],
+      "max_chars": 600
+    }
+  },
+  "executor": {
+    "type": "http",
+    "url": "http://127.0.0.1:8888/search?format=json",
+    "encoding": "query"
+  }
+}

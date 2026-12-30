@@ -1,0 +1,14 @@
+# Ubuntu 24.04 and newer give user namespaces only to programs with a profile, and the sandbox of the tools is made of
+# them. This one allows them to the station and to what it starts, bubblewrap above all, and restricts nothing: what a
+# tool may do is up to the sandbox, which forbids it namespaces of its own. Any user of this system who starts the
+# program gets the same, as with the profiles Ubuntu ships for browsers. Where Ubuntu has a profile for bubblewrap
+# itself (26.04), that one applies to it.
+abi <abi/4.0>,
+include <tunables/global>
+
+profile verso-station /usr/bin/verso-station flags=(unconfined) {
+  userns,
+
+  # what the administrator adds
+  include if exists <local/verso-station>
+}

@@ -1,0 +1,14 @@
+# SearXNG for verso/web-search: JSON only, on the loopback, one worker, no Valkey. Run a copy of this folder, not
+# the package itself, so that .env with the secret stays out of the package; see apps/station/tools/README.md.
+services:
+  searxng:
+    image: searxng/searxng:latest
+    container_name: verso-searxng
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8888:8080"
+    environment:
+      SEARXNG_SECRET: ${SEARXNG_SECRET:?put SEARXNG_SECRET into .env next to this file}
+    volumes:
+      - ./settings.yml:/etc/searxng/settings.yml:ro
+    mem_limit: 256m

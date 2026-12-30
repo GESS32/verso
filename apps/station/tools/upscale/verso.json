@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "id": "verso/upscale",
+  "version": "1.0.3",
+  "title": "Upscale",
+  "titles": { "ru": "Увеличение картинки", "zh": "放大图片" },
+  "summary": "Enlarge a picture with an upscale model in the station's ComfyUI",
+  "summaries": { "ru": "Увеличить картинку моделью апскейла в ComfyUI станции", "zh": "使用工作站 ComfyUI 中的放大模型放大图片" },
+  "input": [
+    {
+      "name": "image",
+      "type": "file",
+      "title": "Picture",
+      "titles": { "ru": "Картинка", "zh": "图片" },
+      "required": true
+    },
+    {
+      "name": "size",
+      "type": "number",
+      "title": "Size after the model",
+      "titles": { "ru": "Размер после модели", "zh": "模型处理后的尺寸" },
+      "description": "Of the model's own scale: with a ×4 model 1 gives ×4, 0.5 gives ×2",
+      "descriptions": { "ru": "Доля от увеличения модели: у модели ×4 значение 1 даёт ×4, 0,5 — ×2", "zh": "相对于模型放大倍数的比例：对于 ×4 模型，1 得到 ×4，0.5 得到 ×2" },
+      "default": 1.0,
+      "minimum": 0.25,
+      "maximum": 1.0
+    }
+  ],
+  "settings": [
+    {
+      "name": "model",
+      "type": "string",
+      "title": "Upscale model",
+      "titles": { "ru": "Модель апскейла", "zh": "放大模型" },
+      "description": "A file in ComfyUI's models/upscale_models",
+      "descriptions": { "ru": "Файл в папке ComfyUI models/upscale_models", "zh": "ComfyUI 的 models/upscale_models 文件夹中的文件" },
+      "default": "4x-UltraSharp.safetensors"
+    }
+  ],
+  "output": {
+    "description": "PNG image",
+    "media_types": [
+      "image/png"
+    ]
+  },
+  "llm": {
+    "group": "images",
+    "name": "upscale_image",
+    "description": "Enlarges and sharpens a picture; returns one PNG image as a file by artifact_id. Call it when the user wants a bigger or cleaner version. The input picture is given as {\"artifact_id\"} of an earlier result or {\"upload_id\": \"attachment:1\"} for a file the user attached. Slow and uses the GPU; may wait for the user's consent while the chat model holds the GPU.",
+    "default": true,
+    "result": { "max_chars": 300 }
+  },
+  "timeout_seconds": 900,
+  "executor": {
+    "type": "comfyui",
+    "workflow": "workflow.json",
+    "inputs": {
+      "image": "1.image",
+      "size": "4.scale_by"
+    },
+    "settings": {
+      "model": "2.model_name"
+    }
+  }
+}

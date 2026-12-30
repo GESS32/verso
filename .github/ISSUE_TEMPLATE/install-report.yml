@@ -1,0 +1,75 @@
+name: Hardware report
+description: Tell how Verso ran on your computer. Failed installations help too.
+title: "Hardware: "
+labels: [hardware-report]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you! I add each report to [Hardware reports](https://github.com/GESS32/verso/blob/main/docs/hardware-reports.md).
+        English is preferred; Russian and Chinese are fine too.
+
+        **Issues are public.** Leave out addresses, tokens, pairing codes, names of people and computers.
+  - type: input
+    id: verso
+    attributes:
+      label: Verso version
+      description: The output of `verso status`. Write “unknown” if the installation failed.
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System
+      description: The distribution, its version, and the kernel from `uname -r`.
+      placeholder: Ubuntu 26.04, Linux 7.0, x86-64
+    validations:
+      required: true
+  - type: input
+    id: gpu
+    attributes:
+      label: GPU and its memory
+      description: Write “none” if there is no GPU.
+      placeholder: AMD Radeon RX 9070 XT, 16 GB
+    validations:
+      required: true
+  - type: input
+    id: driver
+    attributes:
+      label: GPU driver
+      description: The version of ROCm, CUDA or Mesa.
+      placeholder: ROCm 7.1, Mesa 26.0
+  - type: input
+    id: computer
+    attributes:
+      label: Processor and memory
+  - type: input
+    id: engines
+    attributes:
+      label: Engines
+      description: Your chat engine, ComfyUI and others, with their versions if you know them.
+  - type: checkboxes
+    id: works
+    attributes:
+      label: What worked
+      description: Tick only what you tried.
+      options:
+        - label: Installing the package
+        - label: The first job (`verso/extract-audio`)
+        - label: Chat through the station
+        - label: Starting and stopping engines
+        - label: Switching from one engine to another
+        - label: A tool that uses the GPU
+        - label: The load in a client shows the GPU's memory, temperature and power
+        - label: "`apps/station/dev/gpu.sh`"
+  - type: textarea
+    id: times
+    attributes:
+      label: Tools and times
+      description: Which tool, what exactly it did and how long it took. Was its engine already running?
+      placeholder: verso/image, one picture 1024×1024, 20 s with the start of ComfyUI
+  - type: textarea
+    id: problems
+    attributes:
+      label: What did not work
+      description: What you did, what happened, and the lines of the log around it (`journalctl --user -u verso-station`). Remove tokens and names from them first.

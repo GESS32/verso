@@ -1,0 +1,6 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "the mock station's well-known tokens, a made-up preset key, a node reference of a ComfyUI workflow"
+regexes = ['''^mock(-admin)?-token$''', '''^nova4-deep-512k$''', '''^\d+\.megapixels$''']

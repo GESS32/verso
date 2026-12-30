@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+  <!-- Verso Deck, OpenIDEA agent icon: Verso V + OpenCode mark (light theme) -->
+  <g transform="translate(-1.9522 3.781) scale(0.0229779)">
+    <path fill="#B83E36" d="M512 468.992 L616.448 277.504 Q632.832 247.808 665.6 247.808 H860.16 L635.904 627.712 C615.424 657.408 582.656 637.952 564.224 607.232 L500.736 491.52 Z"/>
+    <path fill="#FF8278" d="M163.84 247.808 H358.4 Q391.168 247.808 407.552 277.504 L512 468.992 L578.56 591.872 C595.968 622.592 630.784 636.928 649.216 605.184 L536.576 795.648 Q512 835.584 487.424 795.648 Z"/>
+  </g>
+  <g transform="translate(16.05 7.3) scale(1.0875)" fill="#1C1C1E">
+    <path d="M13 2H3V14H13V11.6H5.5V4.4H13Z"/>
+  </g>
+</svg>

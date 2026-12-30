@@ -1,0 +1,17 @@
+{
+  "$schema": "../../../../shared/api/manifest.schema.json",
+  "schema_version": 1,
+  "id": "example/http-demo",
+  "version": "1.0.0",
+  "title": "Greeting card",
+  "titles": { "ru": "Открытка с приветствием" },
+  "summary": "Call a local HTTP service to create a greeting as JSON or an SVG picture",
+  "summaries": { "ru": "Создать приветствие в JSON или картинкой SVG через локальный HTTP-сервис" },
+  "input": [
+    { "name": "name", "type": "string", "title": "Name", "titles": { "ru": "Имя" }, "required": true },
+    { "name": "format", "type": "string", "title": "Format", "titles": { "ru": "Формат" }, "enum": ["json", "svg"], "default": "json" }
+  ],
+  "output": { "description": "Greeting", "media_types": ["image/svg+xml"] },
+  "timeout_seconds": 60,
+  "executor": { "type": "http", "url": "http://127.0.0.1:8791/greet", "filename": "card.svg" }
+}

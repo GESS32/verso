@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "id": "verso/ask",
+  "version": "1.0.5",
+  "title": "Ask",
+  "titles": { "ru": "Вопрос модели", "zh": "提问" },
+  "summary": "Ask the station's chat model a question, with a document or a picture if you like",
+  "summaries": { "ru": "Задать вопрос модели чата на станции, при желании с документом или картинкой", "zh": "向工作站的聊天模型提问，可附上文档或图片" },
+  "input": [
+    {
+      "name": "prompt",
+      "type": "string",
+      "title": "Question",
+      "titles": { "ru": "Вопрос", "zh": "问题" },
+      "required": true
+    },
+    {
+      "name": "file",
+      "type": "file",
+      "title": "Document",
+      "titles": { "ru": "Документ", "zh": "文档" },
+      "description": "Text, PDF or DOCX, if the station reads documents for the chat",
+      "descriptions": { "ru": "Текст, PDF или DOCX, если станция читает документы для чата", "zh": "文本、PDF 或 DOCX，前提是工作站会为聊天读取文档" }
+    },
+    {
+      "name": "image",
+      "type": "file",
+      "title": "Picture",
+      "titles": { "ru": "Картинка", "zh": "图片" }
+    },
+    {
+      "name": "system",
+      "type": "string",
+      "title": "Instruction",
+      "titles": { "ru": "Инструкция", "zh": "指令" },
+      "description": "A role or the answer's format",
+      "descriptions": { "ru": "Роль или формат ответа", "zh": "角色或回答的格式" }
+    },
+    {
+      "name": "json",
+      "type": "boolean",
+      "title": "JSON answer",
+      "titles": { "ru": "Ответ в JSON", "zh": "JSON 回答" },
+      "description": "The answer is a JSON object and its fields become the result: for plan steps of a pipeline",
+      "descriptions": { "ru": "Ответ — объект JSON, его поля становятся результатом: для шагов-планов в пайплайне", "zh": "回答是一个 JSON 对象，其字段会成为结果：用于流水线中的规划步骤" }
+    }
+  ],
+  "output": {
+    "description": "The answer: answer.txt and result.answer",
+    "media_types": [
+      "text/plain"
+    ]
+  },
+  "timeout_seconds": 1800,
+  "executor": {
+    "type": "chat",
+    "prompt": "prompt",
+    "files": [
+      "file",
+      "image"
+    ],
+    "system": "system",
+    "json": "json"
+  }
+}

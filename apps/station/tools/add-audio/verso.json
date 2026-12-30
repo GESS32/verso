@@ -1,0 +1,96 @@
+{
+  "schema_version": 1,
+  "id": "verso/add-audio",
+  "version": "1.0.1",
+  "title": "Add sound to a video",
+  "titles": { "ru": "Звук к видео", "zh": "给视频配声音" },
+  "summary": "Put music, a voice or effects under a video, over its own sound or instead of it",
+  "summaries": { "ru": "Наложить на видео музыку, голос или эффекты — поверх его звука или вместо него", "zh": "为视频加入音乐、人声或音效，可与原声混合，也可替换原声" },
+  "input": [
+    {
+      "name": "video",
+      "type": "file",
+      "title": "Video",
+      "titles": { "ru": "Видео", "zh": "视频" },
+      "required": true
+    },
+    {
+      "name": "audio",
+      "type": "file",
+      "title": "Sound",
+      "titles": { "ru": "Звук", "zh": "声音" },
+      "description": "A sound file, or a video whose sound is taken; what is longer than the video is cut with a short fade",
+      "descriptions": { "ru": "Звуковой файл или видео, из которого берётся звук; лишнее в конце обрезается с плавным затуханием", "zh": "声音文件，或从中提取声音的视频；超出视频长度的部分会淡出并截断" },
+      "required": true
+    },
+    {
+      "name": "volume",
+      "type": "number",
+      "title": "Volume of the new sound",
+      "titles": { "ru": "Громкость нового звука", "zh": "新声音的音量" },
+      "description": "1 is as recorded; music under a voice or effects is about 0.3",
+      "descriptions": { "ru": "1 — как записано; музыка под голосом или эффектами — около 0,3", "zh": "1 为原始音量；作为人声或音效的背景音乐，约为 0.3" },
+      "default": 1,
+      "minimum": 0.05,
+      "maximum": 4
+    },
+    {
+      "name": "original_volume",
+      "type": "number",
+      "title": "Volume of the video's own sound",
+      "titles": { "ru": "Громкость звука самого видео", "zh": "视频原声的音量" },
+      "description": "0 removes it",
+      "descriptions": { "ru": "0 — убрать", "zh": "0 表示去除原声" },
+      "default": 1,
+      "minimum": 0,
+      "maximum": 4
+    },
+    {
+      "name": "start",
+      "type": "number",
+      "title": "Starts at, s",
+      "titles": { "ru": "Начало, с", "zh": "开始时间（秒）" },
+      "description": "The second of the video when the new sound begins",
+      "descriptions": { "ru": "Секунда видео, с которой звучит новый звук", "zh": "新声音从视频的第几秒开始" },
+      "default": 0,
+      "minimum": 0
+    },
+    {
+      "name": "loop",
+      "type": "boolean",
+      "title": "Repeat to the end",
+      "titles": { "ru": "Повторять до конца", "zh": "循环到结尾" },
+      "description": "A sound shorter than the video starts over",
+      "descriptions": { "ru": "Звук короче видео начинается заново", "zh": "声音比视频短时从头重复" },
+      "default": false
+    }
+  ],
+  "output": {
+    "description": "The same video with the new sound, MP4",
+    "media_types": ["video/mp4"],
+    "result": { "seconds": "How long the video is" }
+  },
+  "llm": {
+    "group": "media",
+    "name": "add_audio",
+    "description": "Puts a sound file (music, voice, effects) on a video: mixed with the video's own sound, or instead of it with original_volume 0. Call it when the user wants a video with music or a voice-over. One sound a call; for more, pass the result in again. Files are {\"artifact_id\"} of earlier results or {\"upload_id\": \"attachment:1\"}. The mp4, as long as the video, comes back by artifact_id. CPU only.",
+    "default": true,
+    "result": { "max_chars": 300 }
+  },
+  "timeout_seconds": 7200,
+  "gpu": false,
+  "executor": {
+    "type": "process",
+    "command": "{package}/add_audio.py",
+    "args": [
+      "{output}",
+      "{input.video}",
+      "{input.audio}",
+      "{input.volume}",
+      "{input.original_volume}",
+      "{input.start}",
+      { "if": "loop", "args": ["loop"] }
+    ],
+    "requires": ["ffmpeg", "ffprobe", "python3"]
+  }
+}

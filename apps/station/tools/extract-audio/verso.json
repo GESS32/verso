@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "id": "verso/extract-audio",
+  "version": "1.0.4",
+  "title": "Extract audio",
+  "titles": { "ru": "Звук из видео", "zh": "提取音频" },
+  "summary": "Save the first audio track of a video as a separate file",
+  "summaries": { "ru": "Сохранить первую звуковую дорожку видео отдельным файлом", "zh": "将视频的第一条音轨保存为单独的文件" },
+  "input": [
+    { "name": "video", "type": "file", "title": "Video", "titles": { "ru": "Видео", "zh": "视频" }, "required": true },
+    { "name": "format", "type": "string", "title": "Format", "titles": { "ru": "Формат", "zh": "格式" }, "enum": ["wav", "mp3"], "default": "wav" }
+  ],
+  "output": { "description": "Audio file", "media_types": ["audio/wav", "audio/mpeg"] },
+  "llm": {
+    "group": "audio",
+    "name": "extract_audio",
+    "description": "Saves the first audio track of a video as a separate wav or mp3 file; call it before transcribe or when the user only needs the sound. The video is given as {\"artifact_id\"} of an earlier result or {\"upload_id\": \"attachment:1\"} for a file the user attached. Returns the audio as a file, referenced by artifact_id. Fast, uses only the CPU, no GPU.",
+    "default": true,
+    "result": { "max_chars": 300 }
+  },
+  "gpu": false,
+  "executor": {
+    "type": "process",
+    "command": "ffmpeg",
+    "args": [
+      "-nostdin", "-v", "error", "-y",
+      "-protocol_whitelist", "file",
+      "-format_whitelist", "mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,avi,mpegts,mpeg,flv,asf,ogg,wav,mp3,flac,aac",
+      "-i", "{input.video}", "-map", "0:a:0",
+      { "if": "format", "equals": "wav", "args": ["-c:a", "pcm_s16le", "-rf64", "auto"] },
+      { "if": "format", "equals": "mp3", "args": ["-c:a", "libmp3lame", "-q:a", "2"] },
+      "{output}/{input.video.stem}.{input.format}"
+    ]
+  }
+}

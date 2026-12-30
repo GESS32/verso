@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "id": "mock/slow",
+  "version": "1.0.0",
+  "title": "Long task",
+  "summary": "Takes a minute: progress, cancelling, reconnecting",
+  "executor": { "type": "process", "command": "sh" }
+}

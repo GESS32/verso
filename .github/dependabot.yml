@@ -1,0 +1,12 @@
+# The actions are pinned to commits; this moves the pins. For the crates there are only security updates (repository settings).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: ci

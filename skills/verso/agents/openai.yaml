@@ -1,0 +1,4 @@
+interface:
+  display_name: "Verso Station"
+  short_description: "Images, transcription and media tools on your own hardware"
+  default_prompt: "Use $verso to see what my station can do."

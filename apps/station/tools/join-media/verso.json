@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "id": "verso/join-media",
+  "version": "1.0.2",
+  "title": "Join clips",
+  "titles": { "ru": "Склейка роликов", "zh": "拼接片段" },
+  "summary": "Join videos or sound files into one, in the order you give them",
+  "summaries": { "ru": "Соединить видео или звук в один файл в том порядке, в котором вы их выбрали", "zh": "按您给出的顺序将多个视频或声音文件合并为一个文件" },
+  "input": [
+    {
+      "name": "clips",
+      "type": "files",
+      "title": "Clips",
+      "titles": { "ru": "Ролики", "zh": "片段" },
+      "description": "Videos or sound files, in the order they play",
+      "descriptions": { "ru": "Видео или звук в том порядке, в котором они идут", "zh": "视频或声音文件，按播放顺序排列" },
+      "required": true,
+      "minimum": 2
+    },
+    {
+      "name": "format",
+      "type": "string",
+      "title": "Format",
+      "titles": { "ru": "Формат", "zh": "格式" },
+      "description": "mp4 needs a picture in every clip; the others take only the sound",
+      "descriptions": { "ru": "Для MP4 у каждого ролика должно быть изображение, для остальных берётся только звук", "zh": "MP4 要求每个片段都有画面，其他格式只取声音" },
+      "enum": ["mp4", "mp3", "m4a", "wav"],
+      "enum_titles": {
+        "mp4": { "en": "MP4 video", "ru": "Видео MP4", "zh": "MP4 视频" },
+        "mp3": { "en": "MP3 sound", "ru": "Звук MP3", "zh": "MP3 声音" },
+        "m4a": { "en": "M4A sound", "ru": "Звук M4A", "zh": "M4A 声音" },
+        "wav": { "en": "WAV sound", "ru": "Звук WAV", "zh": "WAV 声音" }
+      },
+      "default": "mp4"
+    }
+  ],
+  "output": {
+    "description": "One video or sound file",
+    "media_types": ["video/mp4", "audio/mpeg", "audio/mp4", "audio/wav"],
+    "result": { "seconds": "How long the joined file is" }
+  },
+  "llm": {
+    "group": "media",
+    "name": "join_media",
+    "description": "Joins 2 or more videos (mp4) or sound files (mp3, m4a, wav) into one, in the order given. Call it when the user wants clips or tracks as one file. Each clip is {\"artifact_id\"} of an earlier result or {\"upload_id\": \"attachment:1\"}. The first video sets the size, others are fitted into it. Returns a file by artifact_id. CPU only.",
+    "default": true,
+    "result": { "max_chars": 300 }
+  },
+  "timeout_seconds": 7200,
+  "gpu": false,
+  "executor": {
+    "type": "process",
+    "command": "{package}/join.py",
+    "args": ["{output}", "{input.format}", "{input.clips}"],
+    "requires": ["ffmpeg", "ffprobe", "python3"]
+  }
+}

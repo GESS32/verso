@@ -1,0 +1,62 @@
+{
+  "$schema": "../../../../shared/api/manifest.schema.json",
+  "schema_version": 1,
+  "id": "verso/web-read",
+  "version": "1.1.5",
+  "title": "Read web pages",
+  "titles": { "ru": "Чтение веб-страниц", "zh": "读取网页" },
+  "summary": "Read up to three web pages; a long one is cut to its beginning and the parts closest to your question",
+  "summaries": { "ru": "Прочитать до трёх веб-страниц; от длинной останутся начало и части, самые близкие к вопросу", "zh": "读取最多三个网页；长网页只保留开头和与问题最相关的部分" },
+  "input": [
+    {
+      "name": "urls",
+      "type": "string",
+      "title": "Addresses",
+      "titles": { "ru": "Адреса", "zh": "网址" },
+      "description": "One to three http or https addresses separated by spaces",
+      "descriptions": { "ru": "От одного до трёх адресов http или https через пробел", "zh": "一到三个 http 或 https 网址，用空格分隔" },
+      "required": true
+    },
+    {
+      "name": "query",
+      "type": "string",
+      "title": "What to look for",
+      "titles": { "ru": "Что искать", "zh": "要查找的内容" },
+      "description": "A long page keeps its beginning and the parts closest to this",
+      "descriptions": { "ru": "От длинной страницы останутся начало и самые близкие к этому части", "zh": "较长的页面只保留开头和与此最相关的部分" }
+    },
+    {
+      "name": "max_tokens",
+      "type": "integer",
+      "title": "Tokens per page",
+      "titles": { "ru": "Токенов на страницу", "zh": "每页 token 数" },
+      "description": "All pages together get at most 5000",
+      "descriptions": { "ru": "На все страницы вместе — не больше 5000", "zh": "所有页面合计不超过 5000" },
+      "minimum": 200,
+      "maximum": 4000,
+      "default": 2000
+    }
+  ],
+  "output": {
+    "result": {"pages": "The pages read: status, title and text of each"},
+    "description": "result.pages: for each address its status (ok, access_denied, not_found, timeout, javascript_required, empty_content, unsupported_type, private_address, invalid_url, fetch_failed), title, text and estimated tokens"
+  },
+  "timeout_seconds": 20,
+  "light": true,
+  "llm": {
+    "group": "web",
+    "name": "web_read",
+    "description": "Read the main text of one to three web pages, usually results of web_search; urls are separated by spaces. A long page keeps its beginning and the parts closest to query, with […] where text was left out. A page that cannot be read gets a status instead of text (access_denied, javascript_required and others): then try another result."
+  },
+  "executor": {
+    "type": "process",
+    "command": "verso-web-read",
+    "network": true,
+    "args": [
+      "--max-tokens={input.max_tokens}",
+      { "if": "query", "args": ["--query={input.query}"] },
+      "--",
+      "{input.urls}"
+    ]
+  }
+}

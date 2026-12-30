@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="420" viewBox="0 0 880 420" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+<rect x="0.5" y="0.5" width="879" height="419" rx="16" fill="#251E22" stroke="#382C31"/>
+<text x="32" y="48" font-size="24" font-weight="700" fill="#F9EFF0" text-anchor="start">One GPU, several engines</text>
+<text x="32" y="74" font-size="15" font-weight="400" fill="#AD989E" text-anchor="start">The queue groups jobs by engine and asks before a job stops a running one.</text>
+<text x="848" y="52" font-size="30" font-weight="700" fill="#FF8278" text-anchor="end">3.7× faster</text>
+<text x="848" y="74" font-size="13" font-weight="400" fill="#AD989E" text-anchor="end">to the last result</text>
+<rect x="32" y="98" width="14" height="14" rx="3" fill="#E8635A"/>
+<text x="52" y="110" font-size="13" font-weight="400" fill="#AD989E" text-anchor="start">image (ComfyUI)</text>
+<rect x="172" y="98" width="14" height="14" rx="3" fill="#338CED"/>
+<text x="192" y="110" font-size="13" font-weight="400" fill="#AD989E" text-anchor="start">question (chat model)</text>
+<path d="M360,96 L354,107 H359 L357,116 L365,103 H360 L362,96 Z" fill="#AD989E"/>
+<text x="372" y="110" font-size="13" font-weight="400" fill="#AD989E" text-anchor="start">engine start</text>
+<text x="32" y="156" font-size="15" font-weight="600" fill="#F9EFF0" text-anchor="start">One job at a time</text>
+<path d="M226,140 L220,151 H225 L223,160 L231,147 H226 L228,140 Z" fill="#AD989E"/>
+<rect x="238" y="136" width="40" height="28" rx="6" fill="#E8635A"/>
+<path d="M290,140 L284,151 H289 L287,160 L295,147 H290 L292,140 Z" fill="#AD989E"/>
+<rect x="302" y="136" width="40" height="28" rx="6" fill="#338CED"/>
+<path d="M354,140 L348,151 H353 L351,160 L359,147 H354 L356,140 Z" fill="#AD989E"/>
+<rect x="366" y="136" width="40" height="28" rx="6" fill="#E8635A"/>
+<path d="M418,140 L412,151 H417 L415,160 L423,147 H418 L420,140 Z" fill="#AD989E"/>
+<rect x="430" y="136" width="40" height="28" rx="6" fill="#338CED"/>
+<path d="M482,140 L476,151 H481 L479,160 L487,147 H482 L484,140 Z" fill="#AD989E"/>
+<rect x="494" y="136" width="40" height="28" rx="6" fill="#E8635A"/>
+<path d="M546,140 L540,151 H545 L543,160 L551,147 H546 L548,140 Z" fill="#AD989E"/>
+<rect x="558" y="136" width="40" height="28" rx="6" fill="#338CED"/>
+<text x="32" y="212" font-size="15" font-weight="600" fill="#F9EFF0" text-anchor="start">Verso queue</text>
+<path d="M226,196 L220,207 H225 L223,216 L231,203 H226 L228,196 Z" fill="#AD989E"/>
+<rect x="238" y="192" width="40" height="28" rx="6" fill="#E8635A"/>
+<rect x="284" y="192" width="40" height="28" rx="6" fill="#E8635A"/>
+<rect x="330" y="192" width="40" height="28" rx="6" fill="#E8635A"/>
+<path d="M382,196 L376,207 H381 L379,216 L387,203 H382 L384,196 Z" fill="#AD989E"/>
+<rect x="394" y="192" width="40" height="28" rx="6" fill="#338CED"/>
+<rect x="440" y="192" width="40" height="28" rx="6" fill="#338CED"/>
+<rect x="486" y="192" width="40" height="28" rx="6" fill="#338CED"/>
+<line x1="32" x2="848" y1="240" y2="240" stroke="#382C31"/>
+<text x="32" y="268" font-size="13" font-weight="400" fill="#AD989E" text-anchor="start">Time to the last result, measured</text>
+<text x="32" y="309" font-size="15" font-weight="600" fill="#F9EFF0" text-anchor="start">One job at a time</text>
+<path d="M220,290 H616.0 Q620.0,290 620.0,294 V314 Q620.0,318 616.0,318 H220 Z" fill="#403438"/>
+<text x="630.0" y="309" font-size="15" font-weight="600" fill="#F9EFF0" text-anchor="start">227 s · 6 engine starts</text>
+<text x="32" y="353" font-size="15" font-weight="600" fill="#F9EFF0" text-anchor="start">Verso queue</text>
+<path d="M220,334 H323.48898678414093 Q327.48898678414093,334 327.48898678414093,338 V358 Q327.48898678414093,362 323.48898678414093,362 H220 Z" fill="#FF8278"/>
+<text x="337.48898678414093" y="353" font-size="15" font-weight="600" fill="#F9EFF0" text-anchor="start">61 s · 2 engine starts</text>
+<text x="32" y="398" font-size="12" font-weight="400" fill="#AD989E" text-anchor="start">Measured 2026-12-18 on AMD Radeon RX 9070 XT: 3 images (0.5 MP) and 3 chat questions, mixed. The order in the top rows is illustrative.</text>
+</svg>

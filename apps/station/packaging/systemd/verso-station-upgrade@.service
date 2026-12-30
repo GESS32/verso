@@ -1,0 +1,13 @@
+# One connection to verso-station-upgrade@USER.socket: brings the package up to date and answers with one line.
+[Unit]
+Description=Install a new version of Verso Station
+CollectMode=inactive-or-failed
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/verso-station/upgrade
+StandardInput=socket
+StandardOutput=journal
+StandardError=journal
+# apt must not be cut in the middle of a package; while it installs, the script ignores the signal that comes before this
+TimeoutStopSec=15min

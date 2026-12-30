@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Verso — run AI on your own hardware</title>
+<meta name="description" content="Chat models, ComfyUI and your own tools share one GPU. Use them on that computer or from your other devices. Free, open source, for Ubuntu.">
+<link rel="alternate" type="text/plain" href="llms.txt" title="For agents">
+<style>
+  :root { color-scheme: light dark }
+  body { font: 17px/1.55 system-ui, sans-serif; max-width: 42rem; margin: 12vh auto; padding: 0 1.25rem }
+  pre { padding: .9rem 1rem; border-radius: .5rem; overflow-x: auto; background: color-mix(in srgb, currentColor 8%, transparent) }
+  code { font: 15px/1.5 ui-monospace, monospace }
+  img { display: block; max-width: 100%; height: 64px }
+</style>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/verso-lockup-dark.svg">
+  <img src="docs/media/verso-lockup-light.svg" alt="Verso">
+</picture>
+<p>Generate images, transcribe recordings and chat with local models on your own computer. Verso queues the work so
+several engines can share one GPU. Start in the terminal on Ubuntu, or connect a Mac or an AI agent. You install the
+engines and models yourself.</p>
+<p>On Ubuntu 24.04 or newer, open a terminal and run these commands.</p>
+<pre><code>curl -fsSL https://gess32.github.io/verso/install.sh | sh
+systemctl --user enable --now verso-station
+verso status</code></pre>
+<p><a href="https://github.com/GESS32/verso/blob/main/docs/quickstart.md#first-job">Run your first job</a> ·
+<a href="https://github.com/GESS32/verso">Source and documentation</a> ·
+<a href="install.sh">What the script does</a> ·
+<a href="llms.txt">llms.txt</a></p>
+</html>

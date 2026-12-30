@@ -1,0 +1,21 @@
+# The title of a pull request becomes the commit in main (Squash and merge), so it follows CONTRIBUTING.md.
+name: Pull request title
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions: {}
+
+jobs:
+  title:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - env:
+          TITLE: ${{ github.event.pull_request.title }}   # through the environment: a title is not code
+        run: |
+          types='feat|fix|perf|refactor|docs|test|style|build|ci|chore|revert'
+          if ! grep -qE "^($types)(\([a-z0-9-]+\))?!?: [^ ].*[^. ]$" <<<"$TITLE"; then
+            echo "::error::The title must look like 'fix(upload): resume from the last confirmed byte', without a full stop. The types: ${types//|/, }. See CONTRIBUTING.md."
+            exit 1
+          fi

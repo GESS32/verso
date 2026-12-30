@@ -1,0 +1,18 @@
+# What the dependencies may be, and that none has a known vulnerability: apps/station/dev/run.sh cargo deny --locked check
+# These licenses go with MPL-2.0 and with giving out binaries; their texts are put into the package by dev/licenses.py.
+# A new one is added after reading it.
+[graph]
+targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu", "aarch64-apple-darwin", "x86_64-apple-darwin", "x86_64-pc-windows-msvc"]
+
+[licenses]
+allow = ["MIT", "Apache-2.0", "Apache-2.0 WITH LLVM-exception", "BSD-3-Clause", "ISC", "Zlib", "BSL-1.0", "Unicode-3.0", "MPL-2.0", "CDLA-Permissive-2.0"]
+private = { ignore = true }   # Verso's own crates
+
+[bans]
+multiple-versions = "allow"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

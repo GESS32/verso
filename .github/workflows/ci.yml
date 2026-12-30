@@ -1,0 +1,70 @@
+# Checks of a pull request and of main. The releases run the same ones first (workflow_call).
+# The checks themselves are scripts that run the same way on your computer, see CONTRIBUTING.md.
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  station:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Ubuntu's AppArmor forbids the namespaces of the tool sandbox inside the check's containers
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: apps/station/dev/run.sh cargo deny --locked check
+      - run: apps/station/dev/run.sh
+
+  # what a release does with the package, on every change of main: a failure should not wait for the release
+  package:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: apps/station/dev/run.sh dev/deb.sh
+      # on the runner itself, a real Ubuntu; the containers of the next checks need the restriction off
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1 && apps/station/dev/kernel-check.sh --here
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: apps/station/dev/deb-check.sh ubuntu:24.04
+      - run: apps/station/dev/deb-check.sh ubuntu:26.04
+      - run: apps/station/dev/service-check.sh ubuntu:24.04
+      - run: apps/station/dev/service-check.sh ubuntu:26.04
+      - run: apps/station/packaging/apt/test.sh
+
+  deck:
+    runs-on: macos-26
+    timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Library/Developer/CommandLineTools   # as Homebrew builds it for those without Xcode
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: apps/deck/macos/build-app.sh --check
+      - run: apps/deck/macos/dev/dmg.sh "$RUNNER_TEMP/dmg"
+      - run: .github/scripts/tap-test.sh verso-deck
+
+  texts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0   # the age of the translations
+          persist-credentials: false
+      - run: .github/scripts/check.sh

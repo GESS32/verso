@@ -1,0 +1,122 @@
+/* Styles of the Atoll tab (atoll-panel.html). Separate from the page: Atoll limits it to 20,000 bytes; served by LocalServer (/css) */
+/* The palettes of the iPhone app, dark only: the notch is always black.
+   Ember Red by default; chosen in the app menu → Appearance, arrives in data-palette */
+:root{--bg:#110E10;--surface:#251E22;--elevated:#33292D;--accent:#FF8278;--on:#211110;--subtle:#402629;--fg:#F9EFF0;--muted:#AD989E;--sep:#382C31;--track:#403438;--success:#4ADE80;--warning:#FBBF24;--error:#FB7185;--processing:#60A5FA}
+:root[data-palette=graphiteSilver]{--bg:#0C0D0E;--surface:#1D1F22;--elevated:#292C30;--accent:#D6DFEA;--on:#14171B;--subtle:#292C30;--fg:#F5F5F7;--muted:#979DA5;--sep:#303236;--track:#373B41}
+*{box-sizing:border-box;margin:0}
+/* the web content's background is black like the notch; the panel rounded by 22 pt and the padding are ours (contentOnly gives neither) */
+html{background:#000;height:100%}
+/* the web content's height is fixed: a row of metrics + cards taking the rest; nothing inside the cards grows without bound */
+body{visibility:visible;height:100%;border-radius:22px;background:var(--bg);display:flex;flex-direction:column;gap:8px;font:12px/1.3 -apple-system,system-ui,sans-serif;color:var(--fg);padding:11px 14px;-webkit-user-select:none;user-select:none;overflow:hidden}
+.dim{color:var(--muted)}
+.card{background:var(--surface);border-radius:14px;padding:9px;min-width:0;min-height:0}
+.el,.n,.v,button,#st,#err,.nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+svg.ic{width:14px;height:14px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+/* metrics are always in place; the status line under them appears only when there is something to say */
+.m{height:40px;flex:none}
+#bar{display:none;height:16px;flex:none;align-items:center;gap:7px;padding:0 4px;font-size:11px}
+#dot{width:7px;height:7px;border-radius:50%;background:var(--processing);flex:none;animation:pulse 1s infinite alternate}
+@keyframes pulse{to{opacity:.35}}
+#st{font-weight:600;min-width:0;flex:0 1 auto}
+#tm{font-variant-numeric:tabular-nums;flex:none}
+#err{display:block;flex:1 1 0;min-width:0;height:16px;line-height:16px;padding:0 4px;text-align:right;background:none;color:var(--error);font-size:11px;border-radius:5px}
+#err:hover{background:var(--subtle)}
+.m{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.m .card{padding:5px 10px;border-radius:12px;display:flex;flex-direction:column;justify-content:space-between}
+.m .card>div{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.k,.s{font-size:10px;color:var(--muted);white-space:nowrap}
+.v{font-size:16px;line-height:19px;font-weight:700;letter-spacing:-.4px;font-variant-numeric:tabular-nums}
+.warn{color:var(--warning)}.crit{color:var(--error)}
+.v small{margin-left:3px;font-size:10px;font-weight:500;color:var(--muted);letter-spacing:0}
+/* the zero line across the whole graph: right after opening the history is short, the graph is not */
+.g{flex:1;min-width:0;max-width:74px;height:16px;background:linear-gradient(var(--track),var(--track)) 0 15px/100% 1px no-repeat}
+.g polyline{transition:opacity .3s}.idle .g polyline{opacity:.45}
+.g polyline{fill:none;stroke-width:1.5;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+/* context window/VRAM — a fill bar: a usage chart says nothing here */
+.bar{flex:1;min-width:24px;max-width:74px;height:5px;border-radius:5px;background:var(--track);overflow:hidden}
+.bar i{display:block;height:100%;width:0;border-radius:5px;background:var(--accent);opacity:.7;transition:width .4s ease,background-color .3s}
+.bar i.warn,.bar i.crit{opacity:1}
+.bar i.warn{background:var(--warning)}.bar i.crit{background:var(--error)}
+#off,#dead{display:none;flex:1;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center}
+#off>svg,#dead>svg{width:30px;height:30px;color:var(--muted)}
+.cols{flex:1;min-height:0;display:grid;grid-template-columns:1.08fr 1.1fr 1.02fr;gap:8px}
+.col,#pick{display:flex;flex-direction:column;gap:5px}
+.h{height:18px;flex:none;display:flex;align-items:center;gap:6px;font-size:10px;font-weight:600;letter-spacing:.8px;color:var(--muted);text-transform:uppercase}
+.h .sp{flex:1}
+.h button{height:18px;min-width:22px;padding:0 4px;background:none;color:var(--muted);border-radius:6px;font-size:11px;text-transform:none;letter-spacing:0}
+.h button:hover{color:var(--fg)}
+/* "Presets ›" in the model header: a text link, the row below keeps room for Start / Chat */
+.h .lnk{flex:none;gap:2px;padding:0 2px 0 6px;font-weight:600;color:var(--accent);opacity:.8}.h .lnk:hover,.h .lnk:focus-visible{opacity:1;color:var(--accent)}.h .lnk svg{width:12px;height:12px}
+.badge{font-size:9px;padding:1px 6px;border-radius:8px;background:var(--elevated);letter-spacing:.3px}
+/* a narrow card: the title shrinks with an ellipsis, the header buttons always stay inside */
+.h>span{min-width:0;flex:0 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.h>.sp{flex:1 1 0}
+.row{display:flex;gap:5px;flex:none}
+.col>.row:last-child{margin-top:auto}.qs+.row{margin-top:0!important}
+button{font:inherit;font-weight:500;height:26px;flex:none;display:flex;align-items:center;justify-content:center;gap:5px;color:var(--fg);background:var(--elevated);border:0;border-radius:8px;padding:0 9px;cursor:pointer;transition:background-color .15s,color .15s,box-shadow .15s,opacity .15s}
+button span{overflow:hidden;text-overflow:ellipsis}
+button:hover{background:var(--track)}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+/* the outline is required: in Graphite an active button's background and text are almost like a normal one's */
+button.on{background:var(--subtle);color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+button.pri{background:var(--accent);color:var(--on);font-weight:600}
+button.pri:hover{filter:brightness(1.1)}
+button:disabled{opacity:.4;cursor:default}
+button.sure,.h button.sure{background:var(--error);color:var(--on);font-weight:600}
+.f{flex:1 1 auto;min-width:0;padding:0 7px}
+/* the model and the PC mode: one line, the details under them */
+#nm,.nm{font-size:14px;font-weight:600;line-height:17px}
+#ns,#md{font-size:11px}
+#qs,.qs{margin-top:auto;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.qs.on::first-letter{color:var(--success)}.qs.go{color:var(--processing)}.qs.crit{color:var(--error)}
+#stopq{width:30px;padding:0}
+#stopq:hover,#stopq:focus-visible{color:var(--error);background:color-mix(in srgb,var(--error) 16%,var(--elevated))}
+/* model choice replaces the cards: 3×3 per page, then arrows (scrolling in the tab conflicts with Atoll's gestures) */
+#pick{display:none;flex:1}
+#presets{flex:1;min-height:0;display:grid;grid-template:repeat(3,minmax(0,1fr))/repeat(3,minmax(0,1fr));gap:5px}
+#presets button{height:auto;justify-content:flex-start;padding:0 8px 0 10px}
+#presets .n{flex:1;text-align:left;line-height:14px}
+#presets .n>*{display:block;overflow:hidden;text-overflow:ellipsis}
+#presets small{font-size:9px;line-height:10px;font-weight:400;color:var(--muted)}
+#presets button.on{opacity:1}
+#presets button.go{color:var(--processing);opacity:1;animation:pulse 1s infinite alternate}
+#presets .badge{background:var(--bg);color:var(--muted)}
+input{flex:1;min-width:0;height:26px;font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--sep);border-radius:8px;padding:0 9px;outline:none}
+input::placeholder{color:var(--muted)}
+input:focus{border-color:var(--accent)}
+/* no images yet: a quiet hint or the recent prompts, no drop-zone frame */
+#noimg{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;font-size:11px}
+#empty{display:flex;flex-direction:column;align-items:center;gap:1px;line-height:14px}
+#empty svg{width:16px;height:16px;color:var(--muted);margin-bottom:2px}
+#recent{display:flex;flex-direction:column;gap:4px}
+#recent button{height:22px;justify-content:flex-start;background:none;color:var(--muted);padding:0 6px;font-size:11px}
+#recent button:hover{background:var(--elevated);color:var(--fg)}
+#recent svg{width:12px;height:12px}
+.hint{font-size:10px;line-height:12px;color:var(--warning);flex:none}
+/* station card: who holds the GPU */
+.kv{display:flex;justify-content:space-between;color:var(--muted);font-variant-numeric:tabular-nums}
+#gpu{font-size:11px;margin-top:auto;gap:8px}
+#gpu .fg{color:var(--fg)}#gpv{flex:none;max-width:60%}
+#gpu+.qs{margin-top:0}
+.tight .x{display:none!important}
+.tight #gpu+.qs{margin-top:auto}
+.strip{flex:1;min-height:0;display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
+/* cells are buttons with a background image: an empty <img> WebKit draws with a frame */
+.strip button{position:relative;height:auto;padding:0;border-radius:8px;background:var(--elevated) center/cover no-repeat}
+.strip button:disabled{opacity:1;cursor:default}
+.strip button.has:hover{box-shadow:0 0 0 2px var(--accent)}
+/* × in the corner on hover or focus — to Trash; the first press asks */
+.strip b{display:none;position:absolute;top:2px;right:2px;width:16px;height:16px;border-radius:50%;background:rgba(0,0,0,.65);color:#fff;font:600 11px/16px system-ui;text-align:center}
+.strip .has:hover b,.strip .has:focus-visible b{display:block}.strip b:hover{background:var(--error)}
+.strip button.sure{box-shadow:0 0 0 2px var(--error)}
+.strip button.sure::after{content:attr(data-sure);position:absolute;inset:0;display:flex;align-items:center;justify-content:center;border-radius:8px;background:rgba(0,0,0,.6);color:#fff;font-size:10px;font-weight:600;white-space:normal;text-align:center}
+.strip .has.sure b{display:none}
+/* the question in place of the cards */
+#ask{display:none;flex:1;flex-direction:column;gap:5px;padding:12px 14px}
+#askq{font-size:14px;line-height:18px}
+#askd{font-size:12px}
+#askc{font-size:11px}
+#ask .row{margin-top:auto;align-items:center}
+#ask .sp{flex:1;font-size:10px}
+#ask button{padding:0 14px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}

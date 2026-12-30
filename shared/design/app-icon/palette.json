@@ -1,0 +1,14 @@
+{
+  "Ember": {
+    "background": "#110E10",
+    "front": "#FF8278",
+    "back": "#B83E36",
+    "lightBackground": "#F7F3F2"
+  },
+  "Graphite": {
+    "background": "#0C0D0E",
+    "front": "#D6DFEA",
+    "back": "#687583",
+    "lightBackground": "#F2F3F5"
+  }
+}

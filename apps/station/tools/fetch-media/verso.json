@@ -1,0 +1,73 @@
+{
+  "$schema": "../../../../shared/api/manifest.schema.json",
+  "schema_version": 1,
+  "id": "verso/fetch-media",
+  "version": "1.0.4",
+  "title": "Fetch media",
+  "titles": { "ru": "Загрузка медиа", "zh": "下载媒体" },
+  "summary": "Download one video, or only its sound, from a public page or a direct link",
+  "summaries": { "ru": "Скачать одно видео или только его звук с открытой страницы или по прямой ссылке", "zh": "从公开网页或直接链接下载一个视频，或只下载其声音" },
+  "input": [
+    {
+      "name": "url",
+      "type": "string",
+      "title": "Address",
+      "titles": { "ru": "Адрес", "zh": "地址" },
+      "description": "A public page with the video or a direct link to the file",
+      "descriptions": { "ru": "Открытая страница с видео или прямая ссылка на файл", "zh": "包含视频的公开网页，或文件的直接链接" },
+      "required": true
+    },
+    {
+      "name": "kind",
+      "type": "string",
+      "title": "What to take",
+      "titles": { "ru": "Что взять", "zh": "获取内容" },
+      "description": "audio keeps only the sound, as m4a",
+      "descriptions": { "ru": "Звук сохраняется в m4a", "zh": "声音保存为 m4a" },
+      "enum": ["video", "audio"],
+      "enum_titles": {
+        "video": { "en": "Video", "ru": "Видео", "zh": "视频" },
+        "audio": { "en": "Sound only", "ru": "Только звук", "zh": "仅声音" }
+      },
+      "default": "video"
+    },
+    {
+      "name": "max_height",
+      "type": "integer",
+      "title": "Highest picture",
+      "titles": { "ru": "Наибольшая высота кадра", "zh": "最大画面高度" },
+      "description": "Pixels of height; a lower picture is taken when nothing higher exists",
+      "descriptions": { "ru": "В пикселях; если такого качества нет, берётся ниже", "zh": "单位为像素；没有该清晰度时使用较低的清晰度" },
+      "default": 1080,
+      "minimum": 144,
+      "maximum": 2160
+    }
+  ],
+  "output": { "result": {"title": "Title of the video", "duration": "Seconds", "site": "Where it was taken from"}, "description": "The downloaded file: result carries title, duration in seconds, site and kind", "media_types": ["video/mp4", "audio/mp4"] },
+  "timeout_seconds": 300,
+  "light": true,
+  "llm": {
+    "group": "web",
+    "name": "fetch_media",
+    "description": "Downloads one video, or only its sound, from a public page or a direct link; the file comes back by artifact_id, so transcribe, extract_audio or convert_media can use it. Some sites refuse downloads or need a login, then nothing comes back. Use only when the user asked for this download.",
+    "result": { "max_chars": 400 }
+  },
+  "executor": {
+    "type": "process",
+    "command": "python3",
+    "requires": [
+      "python3",
+      "yt-dlp",
+      "ffmpeg"
+    ],
+    "network": true,
+    "args": [
+      "-I",
+      "{package}/fetch_media.py",
+      "--url={input.url}",
+      { "if": "kind", "args": ["--kind={input.kind}"] },
+      { "if": "max_height", "args": ["--max-height={input.max_height}"] },
+      "--output={output}"
+    ]
+  }
+}

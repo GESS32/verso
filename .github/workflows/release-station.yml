@@ -1,0 +1,221 @@
+# A tag station-v0.1.0 or station-v0.1.0-rc.1 makes a release of Verso Station and the CLI: docs/releasing.md
+name: Release Station
+on:
+  push:
+    tags: ["station-v*"]
+
+permissions:
+  contents: read
+
+# the releases share one site, so they take turns
+concurrency:
+  group: release-station
+  cancel-in-progress: false
+  queue: max   # without it a third tag would cancel the one that waits
+
+env:
+  TAG: ${{ github.ref_name }}
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: .github/scripts/check-tag.sh "$TAG"
+
+  checks:
+    needs: version
+    uses: ./.github/workflows/ci.yml
+
+  package:
+    needs: version
+    strategy:
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: apps/station/dev/run.sh dev/deb.sh
+      # on the runner itself, a real Ubuntu; the containers of the next checks need the restriction off
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1 && apps/station/dev/kernel-check.sh --here
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Install on a clean Ubuntu, and upgrade from the releases before this one
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          .github/scripts/released-debs.sh before "$TAG" "$ARCH" "$RUNNER_TEMP/before"
+          for image in ubuntu:24.04 ubuntu:26.04; do
+            apps/station/dev/deb-check.sh "$image"
+            apps/station/dev/service-check.sh "$image"
+            for old in "$RUNNER_TEMP"/before/*.deb; do
+              [ ! -e "$old" ] || apps/station/dev/deb-check.sh "$image" "$old"
+            done
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: deb-${{ matrix.arch }}
+          path: apps/station/deb/*.deb
+          if-no-files-found: error
+
+  # the verso command for a Mac, what the Homebrew formula downloads
+  cli:
+    needs: version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: apps/station/packaging/macos/verso-cli.sh --archive cli
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cli
+          path: cli/*.tar.gz
+          if-no-files-found: error
+
+  cli-check:
+    needs: cli
+    strategy:
+      matrix:
+        runner: [macos-26, macos-26-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cli
+          path: cli
+      # the archive is named after the version in the sources, which may be a prerelease; formula.sh takes only releases
+      - run: |
+          tar -xzf cli/*.tar.gz -C "$RUNNER_TEMP"
+          [ "$("$RUNNER_TEMP/verso" --version)" = "verso ${TAG#station-v}" ]
+          case $TAG in *-v*-*) ;; *) .github/scripts/tap-test.sh verso cli/*.tar.gz ;; esac
+
+  # a draft: the maintainer edits its notes, then lets the job "site" run
+  draft:
+    needs: [checks, package, cli-check]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: deb-*
+          path: debs
+          merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cli
+          path: assets
+      - run: |
+          # GitHub would turn the ~ of a prerelease into a dot
+          for deb in debs/*.deb; do name=${deb##*/}; cp "$deb" "assets/${name//\~/-}"; done
+          cp shared/api/openapi.json shared/api/manifest.schema.json assets/
+          (cd assets && sha256sum -- * >SHA256SUMS)
+          .github/scripts/draft-release.sh "$TAG" "Verso Station ${TAG#station-v}" assets/*
+
+  site:
+    needs: draft
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: release   # waits for the maintainer; holds APT_SIGNING_KEY
+    outputs:
+      artifact: ${{ steps.site.outputs.name }}
+      published: ${{ steps.published.outputs.tags }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: deb-*
+          path: debs
+          merge-multiple: true
+      # first, so that whatever comes out from here on stops the publication
+      - id: published
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tags=$(.github/scripts/published.sh)
+          echo "tags=${tags//$'\n'/ }" >>"$GITHUB_OUTPUT"
+      - name: The packages of the releases that stay in the repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/released-debs.sh keep "$TAG" debs
+      - run: apps/station/packaging/apt/repository.sh debs site/apt
+        env:
+          APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
+      - name: The documentation of the latest release that is not a prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/site.sh "$TAG" site
+      - run: apps/station/packaging/apt/check.sh site ubuntu:24.04
+      - run: apps/station/packaging/apt/check.sh site ubuntu:26.04
+      # a name for each attempt: when all jobs run again, the site of the attempt before is still there
+      - id: site
+        run: echo "name=github-pages-$GITHUB_RUN_ATTEMPT" >>"$GITHUB_OUTPUT"
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          name: ${{ steps.site.outputs.name }}
+          path: site
+          retention-days: 7   # a failed publication can be repeated that long
+
+  publish:
+    needs: site
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: No other release came out since the site was built
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLISHED: ${{ needs.site.outputs.published }}
+        run: .github/scripts/unchanged.sh "$TAG" "$PUBLISHED"
+      - id: pages
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        with:
+          artifact_name: ${{ needs.site.outputs.artifact }}
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          latest=false   # neither a prerelease nor a fix of an older version
+          newest=$(.github/scripts/newest-release.sh "$TAG")
+          case $TAG in *-v*-*) ;; *) [ "$newest" != "$TAG" ] || latest=true ;; esac
+          gh release edit "$TAG" --draft=false --latest=$latest
+
+  # a release published by a workflow starts no other workflow, so this one is called
+  tap:
+    needs: publish
+    uses: ./.github/workflows/tap.yml
+    secrets:   # it is in the environment of that job, but a caller has to name it all the same, or it is empty
+      TAP_DEPLOY_KEY: ${{ secrets.TAP_DEPLOY_KEY }}

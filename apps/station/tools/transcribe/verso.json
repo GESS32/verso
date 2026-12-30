@@ -1,0 +1,112 @@
+{
+  "schema_version": 1,
+  "id": "verso/transcribe",
+  "version": "1.2.2",
+  "title": "Transcribe",
+  "titles": { "ru": "Расшифровка речи", "zh": "语音转文字" },
+  "summary": "Turn speech from audio or video into text or subtitles with whisper.cpp",
+  "summaries": { "ru": "Превратить речь из аудио или видео в текст или субтитры с помощью whisper.cpp", "zh": "使用 whisper.cpp 将音频或视频中的语音转为文本或字幕" },
+  "platforms": [
+    "linux",
+    "macos"
+  ],
+  "input": [
+    {
+      "name": "media",
+      "type": "file",
+      "title": "Audio or video",
+      "titles": { "ru": "Аудио или видео", "zh": "音频或视频" },
+      "required": true
+    },
+    {
+      "name": "format",
+      "type": "string",
+      "title": "Format",
+      "titles": { "ru": "Формат", "zh": "格式" },
+      "default": "txt",
+      "enum": [
+        "txt",
+        "srt",
+        "vtt",
+        "json"
+      ],
+      "enum_titles": {
+        "txt": { "en": "Text", "ru": "Текст", "zh": "文本" },
+        "srt": { "en": "SRT subtitles", "ru": "Субтитры SRT", "zh": "SRT 字幕" },
+        "vtt": { "en": "VTT subtitles", "ru": "Субтитры VTT", "zh": "VTT 字幕" },
+        "json": { "en": "JSON with timings", "ru": "JSON с таймингами", "zh": "带时间戳的 JSON" }
+      }
+    },
+    {
+      "name": "language",
+      "type": "string",
+      "title": "Language",
+      "titles": { "ru": "Язык", "zh": "语言" },
+      "description": "A code such as en, or auto to detect it",
+      "descriptions": { "ru": "Код, например en; auto — определить самому", "zh": "语言代码，例如 zh；auto 表示自动识别" },
+      "default": "auto"
+    }
+  ],
+  "settings": [
+    {
+      "name": "model",
+      "type": "path",
+      "title": "Model",
+      "titles": { "ru": "Модель", "zh": "模型" },
+      "description": "A whisper.cpp ggml model file, such as ggml-large-v3-turbo.bin",
+      "descriptions": { "ru": "Файл модели whisper.cpp в формате ggml, например ggml-large-v3-turbo.bin", "zh": "whisper.cpp 的 ggml 模型文件，例如 ggml-large-v3-turbo.bin" },
+      "required": true
+    },
+    {
+      "name": "threads",
+      "type": "integer",
+      "title": "Threads",
+      "titles": { "ru": "Потоки", "zh": "线程数" },
+      "default": 4,
+      "minimum": 1,
+      "maximum": 64
+    },
+    {
+      "name": "gpu",
+      "type": "boolean",
+      "title": "Use the GPU",
+      "titles": { "ru": "Считать на видеокарте", "zh": "使用 GPU" },
+      "default": true
+    }
+  ],
+  "output": {
+    "description": "Text or subtitles",
+    "media_types": [
+      "text/plain",
+      "application/x-subrip",
+      "text/vtt",
+      "application/json"
+    ]
+  },
+  "llm": {
+    "group": "audio",
+    "name": "transcribe",
+    "description": "Speech in an audio or video file becomes text or subtitles (txt, srt, vtt, json), returned as a file by artifact_id. Call it when the user wants to know what is said. The media is given as {\"artifact_id\"} of an earlier result or {\"upload_id\": \"attachment:1\"} for a file the user attached. Slow and uses the GPU when enabled; may wait for the user's consent while the chat model holds the GPU.",
+    "default": true,
+    "result": { "max_chars": 300 }
+  },
+  "timeout_seconds": 7200,
+  "gpu": "{setting.gpu}",
+  "executor": {
+    "type": "process",
+    "command": "{package}/run.sh",
+    "args": [
+      "{input.media}",
+      "{output}/{input.media.stem}",
+      "{input.format}",
+      "{input.language}",
+      "{setting.model}",
+      "{setting.threads}",
+      "{setting.gpu}"
+    ],
+    "requires": [
+      "ffmpeg",
+      "whisper-cli"
+    ]
+  }
+}

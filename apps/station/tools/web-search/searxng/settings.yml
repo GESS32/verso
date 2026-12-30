@@ -1,0 +1,29 @@
+# Minimal SearXNG for verso/web-search. The secret comes from SEARXNG_SECRET.
+# Engines: Yandex and Bing give most of the results only they have; DuckDuckGo and Yahoo mostly repeat Bing but keep
+# the search going when one is blocked. Google and Brave block automated queries quickly, so they are off.
+use_default_settings:
+  engines:
+    keep_only: [bing, duckduckgo, yahoo, yandex]
+general:
+  instance_name: verso
+  enable_metrics: false
+server:
+  limiter: false
+  image_proxy: false
+  public_instance: false
+search:
+  formats: [json]
+  autocomplete: ""
+  safe_search: 0
+valkey:
+  url: false
+outgoing:
+  request_timeout: 3.0
+  max_request_timeout: 6.0
+engines:
+  - name: bing
+    disabled: false
+  - name: yahoo
+    disabled: false
+  - name: yandex
+    disabled: false

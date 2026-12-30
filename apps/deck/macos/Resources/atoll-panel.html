@@ -1,0 +1,59 @@
+<!doctype html>
+<!-- The "Verso" tab in Atoll. The app fills in __BASE__ (http://127.0.0.1:port), __TOKEN__, __LANG__, __PALETTE__.
+     Texts panel.* come from i18n/<lang>.lproj/Localizable.strings via /i18n (markup: data-t, data-tp, data-tt);
+     styles — atoll-panel.css via /css, the script — atoll-panel.js via /js: Atoll accepts at most 20 000 bytes of HTML
+     and lets the page reach only localhost. -->
+<html lang="__LANG__" data-palette="__PALETTE__"><head><meta charset="utf-8">
+<style>html{background:#000}body{visibility:hidden}</style>
+<link rel="stylesheet" href="__BASE__/css?t=__TOKEN__"></head><body>
+<div class="m" id="mets">
+<div class="card"><div><span class="k">GPU</span><span class="s" id="gi"></span></div><div><span class="v" id="gv">–</span><svg class="g" id="gs" viewBox="0 0 100 16" preserveAspectRatio="none"><polyline/></svg></div></div>
+<div class="card" id="vt"><div><span class="k">VRAM</span><span class="s" id="vi"></span></div><div><span class="v" id="vv">–</span><div class="bar"><i id="vb"></i></div></div></div>
+<div class="card"><div><span class="k">CPU</span><span class="s" id="ci"></span></div><div><span class="v" id="cv">–</span><svg class="g" id="cs" viewBox="0 0 100 16" preserveAspectRatio="none"><polyline/></svg></div></div>
+<div class="card" id="rt"><div><span class="k">RAM</span><span class="s" id="ri"></span></div><div><span class="v" id="rv">–</span><div class="bar"><i id="rb"></i></div></div></div>
+</div>
+<!-- status: what runs, the queue, who holds the GPU, an error; hidden when there is nothing to say -->
+<div id="bar" role="status"><span id="dot"></span><span id="st"></span><span class="dim" id="tm"></span><button id="err" data-always="1"></button></div>
+<div id="dead"><i data-i="moon"></i>
+<div><b data-t="appDown"></b><br><span class="dim" data-t="appDownHint"></span></div>
+</div>
+<div id="off"><i data-i="server"></i>
+<div><b data-t="offTitle"></b><br><span class="dim" id="offh"></span></div>
+<div class="row"><button class="pri" data-a="refresh" data-always="1"><i data-i="redo"></i><span data-t="retry"></span></button><button data-a="folder" data-always="1" data-tt="folder"><i data-i="folder"></i></button><button data-a="menu" data-always="1" data-tt="menu"><i data-i="dots"></i></button></div>
+</div>
+<div class="card" id="pick">
+<div class="h"><button id="back" data-always="1" data-tt="back"><i data-i="left"></i></button><span id="pt"></span><span class="badge" id="pn"></span><span class="sp"></span><button id="pp" data-always="1" data-tt="back"><i data-i="left"></i></button><span id="pg"></span><button id="px" data-always="1"><i data-i="right"></i></button></div>
+<div id="presets"></div>
+</div>
+<!-- confirmation in place of the cards: what stops and what happens next -->
+<div class="card" id="ask" role="alertdialog" aria-labelledby="askq">
+<b id="askq"></b><span class="dim" id="askd"></span><span class="warn" id="askc" data-t="askChanged"></span>
+<div class="row"><span class="dim sp" data-t="askEsc"></span><button id="no" data-always="1" data-t="cancelBtn"></button><button class="pri" id="yes"></button></div>
+</div>
+<div class="cols" id="cols">
+<div class="card col">
+<div class="h"><span data-t="model"></span><span class="sp"></span><button class="lnk" id="all" data-always="1"><span data-t="presets"></span><i data-i="right"></i></button></div>
+<div><div class="nm" id="nm"></div><div class="dim el" id="ns"></div></div>
+<!-- details (.x) hide while the status line takes the room -->
+<div class="el qs" id="qs"></div>
+<div class="row"><button class="f" id="run"></button><button id="stopq"><i data-i="stop"></i></button></div>
+</div>
+<div class="card col">
+<div class="h"><span data-t="images"></span><span class="sp"></span><button class="lnk" id="cps" data-always="1"><span data-t="presets"></span><i data-i="right"></i></button></div>
+<div class="row"><input id="q" data-tp="prompt" data-tt="promptTitle"><button id="draw" data-tt="draw"><i data-i="spark"></i></button></div>
+<div class="el hint" id="ih"></div>
+<div id="noimg"><div id="empty"><i data-i="image"></i><span data-t="noImage"></span><span class="dim" data-t="noImageHint"></span></div><div id="recent"></div></div>
+<div class="strip" id="strip"><button id="im0"><b>×</b></button><button id="im1"><b>×</b></button><button id="im2"><b>×</b></button><button id="im3"><b>×</b></button></div>
+<div class="row"><button id="again" data-tt="againTitle"><i data-i="redo"></i></button><button class="f" id="ui"><i data-i="image"></i><span class="el" id="uit"></span></button><button data-a="folder" data-always="1" data-tt="folder"><i data-i="folder"></i></button></div>
+</div>
+<div class="card col">
+<div class="h"><span data-t="pc"></span><span class="sp"></span><button data-a="menu" data-always="1" data-tt="menu"><i data-i="dots"></i></button></div>
+<div><div class="nm" id="mn"></div><div class="dim el" id="md"></div></div>
+<div class="x kv" id="gpu"><span class="el" id="gpk"></span><span class="el" id="gpv"></span></div>
+<div class="el qs on" id="ss"></div>
+<div class="row"><button class="f" id="srv"></button></div>
+</div>
+</div>
+<script>const B='__BASE__', T='__TOKEN__'</script>
+<script src="__BASE__/js?t=__TOKEN__"></script>
+</body></html>
