@@ -97,7 +97,7 @@ NVIDIA 还没测过。引擎和模型需要你自己安装。
 ## 安装
 
 > [!IMPORTANT]
-> 0.0.1 版尚未发布。目前只有 Verso Station 和 Verso CLI 的预发布版 `0.0.1-rc.1`，位于 `beta` 渠道。
+> 0.0.1 版尚未发布。目前只有 Verso Station 和 Verso CLI 的预发布版 `0.0.1-rc.2`，位于 `beta` 渠道。
 > 想试用的话，请用下面这条命令代替后文的第一条命令：
 >
 > ```sh

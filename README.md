@@ -92,7 +92,7 @@ To pass the result of one tool to the next, build a [pipeline](docs/pipelines.md
 ## Install
 
 > [!IMPORTANT]
-> Version 0.0.1 isn’t out yet. For now there is only a prerelease of Verso Station and Verso CLI, `0.0.1-rc.1`, in the `beta` channel.
+> Version 0.0.1 isn’t out yet. For now there is only a prerelease of Verso Station and Verso CLI, `0.0.1-rc.2`, in the `beta` channel.
 > To try it, run this instead of the first command below:
 >
 > ```sh
