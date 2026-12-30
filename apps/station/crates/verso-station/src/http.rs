@@ -557,7 +557,7 @@ fn station_error(failure: station::Failure, confirmed: bool) -> ApiError {
         station::Failure::Unavailable => ApiError::new(
             StatusCode::SERVICE_UNAVAILABLE,
             "station_control_unavailable",
-            "No station driver is set up on the server: see --station-driver",
+            "The station has no driver: set VERSO_STATION_DRIVER in its server.env and restart it",
         ),
         station::Failure::Refused(reason) if confirmed => ApiError::new(StatusCode::CONFLICT, "station_busy", reason),
         station::Failure::Refused(reason) => ApiError::new(StatusCode::CONFLICT, "confirmation_required", reason),

@@ -1226,6 +1226,9 @@ async fn devices(
         DevicesCommand::List => {
             let list: DeviceList = connect(true)?.get(&["admin", "devices"], &[]).await?;
             let lines = table(list.devices.iter().map(device_row).collect());
+            if lines.is_empty() && !json {
+                eprintln!("no paired devices. To connect one: verso devices pair NAME");
+            }
             print(json, &list, lines.join("\n"))
         }
         DevicesCommand::Edit { device_id, allow, deny } => {
@@ -1284,6 +1287,13 @@ async fn station(
         StationCommand::Add { form: None, .. } => {
             let list: EngineTemplateList = client()?.get(&["admin", "engine-templates"], &[]).await?;
             let forms: Vec<_> = list.templates.iter().map(engine_form_text).collect();
+            if forms.is_empty() && !json {
+                eprintln!(
+                    "nothing can be added yet: the station has no driver, or its driver offers no forms. To turn on the \
+                     driver from the package, put VERSO_STATION_DRIVER=/usr/bin/verso-station-driver into \
+                     ~/.config/verso/server.env on the station, then: systemctl --user restart verso-station"
+                );
+            }
             return print(json, &list, forms.join("\n\n"));
         }
         StationCommand::Add { form: Some(template_id), values } => {

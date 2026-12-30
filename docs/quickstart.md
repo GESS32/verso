@@ -140,6 +140,9 @@ Do not forward it to the internet.
    verso devices pair laptop
    ```
 
+   If you set up the station over SSH, run `loginctl enable-linger` first. Otherwise the station stops when you sign out,
+   and the other computer gets “Connection refused”.
+
 3. Within ten minutes, use the one-time code on the other computer in one of these ways.
 
    - **[Verso Deck on a Mac](deck.md#pair-with-the-station)** — paste the entire `verso://pair?…` link.

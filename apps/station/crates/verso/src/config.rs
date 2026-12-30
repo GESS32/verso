@@ -203,8 +203,9 @@ impl Profile {
             return match admin {
                 true => self.token(false),
                 false => {
+                    let pair = "run verso devices pair NAME on the station, then the commands it prints here";
                     let hint = "run verso auth login --with-token, or add the profile with --token-file";
-                    Err(Failure::auth(format!("no token: set {variable}, {hint}")))
+                    Err(Failure::auth(format!("no token: {pair}. If you have a token, set {variable}, {hint}")))
                 }
             };
         };
