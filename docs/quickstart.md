@@ -8,6 +8,14 @@ On ARM64, [testing](hardware-reports.md) covers only installation and the first 
 
 ## Install
 
+> [!IMPORTANT]
+> Version 0.0.1 isn’t out yet. For now there is only a prerelease, `0.0.1-rc.1`, in the `beta` channel.
+> To try it, run this instead of the installer command below:
+>
+> ```sh
+> curl -fsSL https://gess32.github.io/verso/install.sh | VERSO_CHANNEL=beta sh
+> ```
+
 Choose one way to install Verso Station and Verso CLI.
 
 - For updates through apt, run the installer. It adds Verso’s signed apt repository.

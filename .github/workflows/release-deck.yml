@@ -21,9 +21,21 @@ jobs:
           persist-credentials: false
       - run: .github/scripts/check-tag.sh "$TAG"
 
+  # CI has checked this commit in main, or is still at it
   checks:
     needs: version
-    uses: ./.github/workflows/ci.yml
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: .github/scripts/checked.sh "$(git rev-parse HEAD)" deck texts
+        env:
+          GH_TOKEN: ${{ github.token }}
 
   image:
     needs: version

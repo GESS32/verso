@@ -4,13 +4,16 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
-export GITHUB_REPOSITORY=owner/repo PATH="$tmp:$PATH" RELEASES="$tmp/releases" ASKED="$tmp/asked"
+export GITHUB_REPOSITORY=owner/repo PATH="$tmp:$PATH" RELEASES="$tmp/releases" ASKED="$tmp/asked" RUNS="$tmp/runs" JOBS="$tmp/jobs"
 cat >"$tmp/gh" <<'GH'
 #!/bin/bash
 # the releases are a file with a tag and "draft" or "published" in each line; whatever changes or downloads one is written down
 case "$1 $2" in
     "api --paginate") [ -e "$RELEASES" ] || { echo "HTTP 502" >&2; exit 1; }
         jq -Rn '[inputs | split(" ") | {tag_name: .[0], draft: (.[1] == "draft")}]' "$RELEASES" | jq -r "${*: -1}" ;;
+    "api repos/"*) case $2 in *"/ci.yml/runs?"*) file=$RUNS ;; *) file=$JOBS ;; esac
+        [ -e "$file" ] || { echo "HTTP 502" >&2; exit 1; }
+        jq -r "${*: -1}" "$file" ;;
     "release download") echo "$3" >>"$ASKED" ;;
     *) echo "$1 $2" >>"$ASKED" ;;
 esac
@@ -45,4 +48,18 @@ rm "$RELEASES"   # GitHub does not answer
 ! ./unchanged.sh station-v0.10.1 "" >/dev/null 2>&1 || bad "without an answer the site counts as unchanged"
 ! ./released-debs.sh keep station-v0.10.1 "$tmp/debs" >/dev/null 2>&1 || bad "without an answer the repository loses its packages"
 ! draft >/dev/null 2>&1 && [ ! -e "$ASKED" ] || bad "without an answer a second draft is made"
+
+# a release goes on only when the checks of its commit in main are green
+checked() { WAIT=0 TRIES=2 ./checked.sh abc station texts >/dev/null 2>&1; }
+jobs() { jq -n --arg station "$1" '{jobs: [{name: "station", conclusion: (if $station == "" then null else $station end)}, {name: "texts", conclusion: "success"}, {name: "deck", conclusion: "failure"}]}' >"$JOBS"; }
+! checked || bad "without an answer a commit counts as checked"
+echo '{"workflow_runs": []}' >"$RUNS"; jobs success; ! checked || bad "a commit without a run of CI counts as checked"
+echo '{"workflow_runs": [{"id": 7}]}' >"$RUNS"; checked || bad "a green commit is refused, or the job of another product stops it"
+for state in "" failure cancelled skipped; do jobs "$state"; ! checked || bad "a commit counts as checked with a job that is '$state'"; done
+
+changes() { [ "$(printf '%s\n' $1 | ./changes.sh | xargs)" = "station=$2 deck=$3" ] || bad "the checks for $1"; }
+changes "apps/station/Cargo.toml apps/station/Cargo.lock README.md" true false
+changes "apps/deck/VERSION docs/deck.md" false true
+changes "README.md docs/media/notch.gif skills/verso/SKILL.md" false false
+changes "shared/api/openapi.json" true true; changes ".github/workflows/ci.yml" true true; changes "something/new" true true
 echo "ok"

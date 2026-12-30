@@ -27,9 +27,21 @@ jobs:
           persist-credentials: false
       - run: .github/scripts/check-tag.sh "$TAG"
 
+  # CI has checked this commit in main, or is still at it
   checks:
     needs: version
-    uses: ./.github/workflows/ci.yml
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: .github/scripts/checked.sh "$(git rev-parse HEAD)" station texts
+        env:
+          GH_TOKEN: ${{ github.token }}
 
   package:
     needs: version
@@ -54,13 +66,8 @@ jobs:
           ARCH: ${{ matrix.arch }}
         run: |
           .github/scripts/released-debs.sh before "$TAG" "$ARCH" "$RUNNER_TEMP/before"
-          for image in ubuntu:24.04 ubuntu:26.04; do
-            apps/station/dev/deb-check.sh "$image"
-            apps/station/dev/service-check.sh "$image"
-            for old in "$RUNNER_TEMP"/before/*.deb; do
-              [ ! -e "$old" ] || apps/station/dev/deb-check.sh "$image" "$old"
-            done
-          done
+          shopt -s nullglob
+          apps/station/dev/package-check.sh "$RUNNER_TEMP"/before/*.deb
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: deb-${{ matrix.arch }}
@@ -83,6 +90,7 @@ jobs:
           path: cli/*.tar.gz
           if-no-files-found: error
 
+  # `publish` waits for it and not the draft: a free Mac may take GitHub ten minutes
   cli-check:
     needs: cli
     strategy:
@@ -106,7 +114,7 @@ jobs:
 
   # a draft: the maintainer edits its notes, then lets the job "site" run
   draft:
-    needs: [checks, package, cli-check]
+    needs: [checks, package, cli]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -169,8 +177,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: .github/scripts/site.sh "$TAG" site
-      - run: apps/station/packaging/apt/check.sh site ubuntu:24.04
-      - run: apps/station/packaging/apt/check.sh site ubuntu:26.04
+      - run: |
+          apps/station/packaging/apt/check.sh site ubuntu:24.04 & other=$!
+          apps/station/packaging/apt/check.sh site ubuntu:26.04
+          wait $other
       # a name for each attempt: when all jobs run again, the site of the attempt before is still there
       - id: site
         run: echo "name=github-pages-$GITHUB_RUN_ATTEMPT" >>"$GITHUB_OUTPUT"
@@ -181,7 +191,7 @@ jobs:
           retention-days: 7   # a failed publication can be repeated that long
 
   publish:
-    needs: site
+    needs: [site, cli-check]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment:

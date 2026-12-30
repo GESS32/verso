@@ -17,12 +17,12 @@ Before every tag, [try it](#try-it-before-the-tag).
    git push origin station-v0.1.0-rc.1
    ```
 
-3. [Release Station](../.github/workflows/release-station.yml) checks the tag, runs all the checks, builds the packages
+3. [Release Station](../.github/workflows/release-station.yml) checks the tag, waits until the checks of its commit in `main` are green, builds the packages
    for amd64 and arm64, installs each on the runner's own Ubuntu 24.04 and in clean containers with 24.04 and 26.04, upgrades to it from the
    releases before, and makes a **draft** release.
 4. Edit the notes of the draft, then approve the job `site`. It builds and signs the APT repository and installs from it
    on clean systems. Nothing is online yet.
-5. The job `publish` follows by itself: it checks that no newer release came out meanwhile, puts the site online and
+5. The job `publish` follows by itself, once the `verso` command has started on both kinds of Mac: it checks that no newer release came out meanwhile, puts the site online and
    publishes the release. A release that is not a prerelease then goes into the [Homebrew tap](#homebrew-tap) as the
    formula `verso`.
 
@@ -64,6 +64,7 @@ installs the ready binary, as building it needs Rust and several minutes.
 
 ```sh
 apps/station/dev/run.sh dev/deb.sh          # the package
+apps/station/dev/package-check.sh           # the next two on both Ubuntus at once; its arguments are older packages to upgrade from
 apps/station/dev/deb-check.sh ubuntu:24.04  # on a clean Ubuntu; a second argument is an older package to upgrade from
 apps/station/dev/kernel-check.sh            # the sandbox under the real kernel of Ubuntu 24.04, in a virtual machine
 apps/station/dev/service-check.sh           # the service under systemd, and an upgrade by apt during a job

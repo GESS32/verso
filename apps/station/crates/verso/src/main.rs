@@ -1371,7 +1371,9 @@ async fn tools(
             }
             let package = package::pack(&dir)?;
             let signature = package::signature(&dir, &package)?;
-            if signature.is_none() {
+            // The official tools came inside the package of the station, which apt has checked.
+            let official = dir.canonicalize().is_ok_and(|d| d.starts_with("/usr/share/verso/tools"));
+            if signature.is_none() && !official {
                 eprintln!("warning: the package is not signed, see verso tools sign");
             }
             let tool = connect(true)?.import_tool(package, signature).await?;
