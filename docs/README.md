@@ -9,6 +9,7 @@
 - [Give a coding agent access to the station’s tools or model](coding-agents.md)
 - [Write your own tool](tools.md)
 - [Connect tools in a pipeline](pipelines.md)
+- [See an example: game assets from one topic](game-assets.md)
 - [Find out why something failed](troubleshooting.md)
 - [See how the station works](architecture.md)
 - [Check tested hardware or report your results](hardware-reports.md)
