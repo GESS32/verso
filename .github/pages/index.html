@@ -4,27 +4,193 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Verso — run AI on your own hardware</title>
 <meta name="description" content="Chat models, ComfyUI and your own tools share one GPU. Use them on that computer or from your other devices. Free, open source, for Ubuntu.">
+<link rel="canonical" href="https://gess32.github.io/verso/">
 <link rel="alternate" type="text/plain" href="llms.txt" title="For agents">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Verso — run AI on your own hardware">
+<meta property="og:description" content="Chat models, ComfyUI and your own tools share one GPU through one queue. Free and open source.">
+<meta property="og:url" content="https://gess32.github.io/verso/">
+<meta property="og:image" content="https://gess32.github.io/verso/docs/media/social-preview/social-preview.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta name="twitter:card" content="summary_large_image">
 <style>
-  :root { color-scheme: light dark }
-  body { font: 17px/1.55 system-ui, sans-serif; max-width: 42rem; margin: 12vh auto; padding: 0 1.25rem }
-  pre { padding: .9rem 1rem; border-radius: .5rem; overflow-x: auto; background: color-mix(in srgb, currentColor 8%, transparent) }
-  code { font: 15px/1.5 ui-monospace, monospace }
-  img { display: block; max-width: 100%; height: 64px }
+  /* The Ember palette, as in the pictures and the apps. */
+  :root {
+    color-scheme: light dark;
+    --page: #F7F3F2; --card: #FFFFFF; --code: #F0E7E5; --line: #E6DAD8; --text: #241C1E; --muted: #706065;
+    --accent: #B03B34; --on-accent: #FFFFFF;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --page: #110E10; --card: #251E22; --code: #33292D; --line: #382C31; --text: #F9EFF0; --muted: #AD989E;
+      --accent: #FF8278; --on-accent: #211110;
+    }
+  }
+  * { box-sizing: border-box }
+  body { margin: 0; background: var(--page); color: var(--text); font: 17px/1.55 system-ui, sans-serif }
+  header, main, footer { max-width: 68rem; margin: 0 auto; padding: 0 1.25rem }
+  header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1.5rem; padding-top: 1.5rem }
+  header img { display: block; height: 44px }
+  nav { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem }
+  section { margin: 5rem 0 }
+  h1 { font-size: clamp(2.2rem, 6vw, 3.4rem); line-height: 1.1; letter-spacing: -.02em; margin: 0 0 1.25rem }
+  h2 { font-size: 1.7rem; line-height: 1.2; letter-spacing: -.01em; margin: 0 0 .75rem }
+  h3 { font-size: 1.15rem; margin: 0 0 .25rem }
+  p { margin: 0 0 1rem; max-width: 42rem }
+  a { color: var(--accent); text-underline-offset: .18em }
+  a:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: .25rem }
+  nav a, footer a { display: inline-block; padding: .4rem 0 }
+  .muted, figcaption { color: var(--muted); font-size: .94rem }
+  .buttons { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.75rem }
+  .button { padding: .7rem 1.25rem; border: 1px solid var(--accent); border-radius: .75rem; font-weight: 600; text-decoration: none }
+  .button.main { background: var(--accent); color: var(--on-accent) }
+  .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 25rem), 1fr)); gap: 2.5rem; align-items: center }
+  .two.top { align-items: start }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: 1rem; margin-top: 1.5rem }
+  .card { display: flex; flex-direction: column; padding: 1.25rem; background: var(--card); border: 1px solid var(--line); border-radius: 1rem }
+  .card p:last-child { margin: auto 0 0 }
+  .card pre { padding: .5rem .7rem; font-size: .84rem }
+  figure { margin: 0 }
+  figure img { display: block; width: 100%; height: auto; border-radius: 1rem }
+  figcaption { margin-top: .6rem }
+  /* The text of the chart stays readable on a phone: the chart scrolls instead of shrinking. */
+  .wide { overflow-x: auto; margin-top: 1.5rem }
+  .wide img { min-width: 40rem; max-width: 55rem }
+  pre { margin: 0 0 1rem; padding: 1rem 1.1rem; border-radius: .75rem; overflow-x: auto; background: var(--code) }
+  code { font: .9em/1.6 ui-monospace, monospace }
+  li { margin-bottom: .4rem }
+  ul { padding-left: 1.2rem; max-width: 42rem }
+  footer { display: flex; flex-wrap: wrap; gap: 0 1.25rem; padding-top: 1rem; padding-bottom: 3rem; border-top: 1px solid var(--line) }
 </style>
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/media/verso-lockup-dark.svg">
-  <img src="docs/media/verso-lockup-light.svg" alt="Verso">
-</picture>
-<p>Generate images, transcribe recordings and chat with local models on your own computer. Verso queues the work so
-several engines can share one GPU. Start in the terminal on Ubuntu, or connect a Mac or an AI agent. You install the
-engines and models yourself.</p>
-<p>On Ubuntu 24.04 or newer, open a terminal and run these commands.</p>
-<pre><code>curl -fsSL https://gess32.github.io/verso/install.sh | sh
+
+<header>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/media/verso-lockup-dark.svg">
+    <img src="docs/media/verso-lockup-light.svg" alt="Verso" width="169" height="44">
+  </picture>
+  <nav aria-label="Main">
+    <a href="#install">Install</a>
+    <a href="https://github.com/GESS32/verso/blob/main/docs/README.md">Guides</a>
+    <a href="https://github.com/GESS32/verso">GitHub</a>
+  </nav>
+</header>
+
+<main>
+  <section class="two" style="margin-top: 3.5rem">
+    <div>
+      <h1>Run AI on your own hardware</h1>
+      <p>Generate images, transcribe recordings and chat with local models on your own computer. Verso queues the work so
+        several engines can share one GPU.</p>
+      <p>One computer is enough: work in its terminal, or give your AI agent the same tools. You can also connect from
+        your other devices.</p>
+      <div class="buttons">
+        <a class="button main" href="#install">Install on Ubuntu</a>
+        <a class="button" href="https://github.com/GESS32/verso">See the source</a>
+      </div>
+    </div>
+    <figure>
+      <picture>
+        <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/deck-run-still.png">
+        <img src="docs/media/deck-run.gif" width="800" height="753" alt="Verso Deck in the menu bar of a Mac: pick a tool, choose a file, watch the progress, open the result">
+      </picture>
+      <figcaption>Verso Deck, the app for the Mac menu bar, sends a job to the station and opens the result.</figcaption>
+    </figure>
+  </section>
+
+  <section id="install">
+    <h2>Install</h2>
+    <p>On Ubuntu 24.04 or newer, x86-64 or ARM64, open a terminal and run these commands. They install Verso Station and
+      Verso CLI {{VERSION}}.</p>
+    <pre tabindex="0"><code>curl -fsSL https://gess32.github.io/verso/install.sh | sh
 systemctl --user enable --now verso-station
 verso status</code></pre>
-<p><a href="https://github.com/GESS32/verso/blob/main/docs/quickstart.md#first-job">Run your first job</a> ·
-<a href="https://github.com/GESS32/verso">Source and documentation</a> ·
-<a href="install.sh">What the script does</a> ·
-<a href="llms.txt">llms.txt</a></p>
+    <p>Then <a href="https://github.com/GESS32/verso/blob/main/docs/quickstart.md#first-job">run your first job</a>: it
+      needs no GPU and no model. You install the engines and models yourself.
+      <a href="install.sh">See what the script does</a>.</p>
+  </section>
+
+  <section>
+    <h2>Less waiting for models to load</h2>
+    <p>When a chat model and ComfyUI do not fit on the GPU together, one has to stop for the other. Verso runs the jobs of one
+      engine back to back, so this happens less often. If a job needs a running engine to stop, it waits until you allow it.</p>
+    <figure>
+      <div class="wide" tabindex="0" role="group" aria-label="Chart, scrolls sideways on a narrow screen">
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="docs/media/gpu-sharing-dark.svg">
+          <img src="docs/media/gpu-sharing-light.svg" width="880" height="420" loading="lazy" alt="The same images and chat questions on one GPU, one job at a time and in the Verso queue: the queue starts engines fewer times and gives the last result sooner.">
+        </picture>
+      </div>
+      <figcaption>With other jobs and models the difference will be another.
+        <a href="https://github.com/GESS32/verso/blob/main/docs/hardware-reports.md#six-jobs-with-the-queue-and-without">How it was measured</a></figcaption>
+    </figure>
+  </section>
+
+  <section>
+    <h2>What Verso consists of</h2>
+    <div class="cards">
+      <div class="card">
+        <h3>Verso Station</h3>
+        <p class="muted">Ubuntu · {{VERSION}}</p>
+        <p>Runs on the computer with the GPU: the queue, the engines, the tools and the files of your jobs. Close the
+          terminal, and the jobs go on.</p>
+        <p><a href="https://github.com/GESS32/verso/blob/main/docs/quickstart.md">Quickstart</a> ·
+          <a href="https://github.com/GESS32/verso/blob/main/docs/architecture.md">How it works</a></p>
+      </div>
+      <div class="card">
+        <h3>Verso CLI</h3>
+        <p class="muted">Ubuntu, macOS · {{VERSION}}</p>
+        <p>The command <code>verso</code> comes with the station and works from your other computers.
+          On a Mac:</p>
+        <pre tabindex="0"><code>brew install gess32/tap/verso</code></pre>
+        <p><a href="https://github.com/GESS32/verso/blob/main/docs/cli.md">Commands</a></p>
+      </div>
+      <div class="card">
+        <h3>Verso Deck</h3>
+        <p class="muted">macOS 13 or newer</p>
+        <p>An app for the menu bar: the load of the station, tools, jobs and
+          results.</p>
+        <pre tabindex="0"><code>brew install gess32/tap/verso-deck</code></pre>
+        <p><a href="https://github.com/GESS32/verso/blob/main/docs/deck.md">Guide</a> ·
+          <a href="https://github.com/GESS32/verso/releases?q=deck-v&amp;expanded=true">Releases</a></p>
+      </div>
+    </div>
+  </section>
+
+  <section class="two top">
+    <figure>
+      <picture>
+        <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/agents-still.png">
+        <img src="docs/media/agents.gif" width="751" height="500" loading="lazy" alt="A coding agent in the terminal searches the web through the station">
+      </picture>
+      <figcaption><b>Give your agent tools.</b> Claude Code, Codex, OpenCode and pi use the station over MCP and keep their own
+        model. <a href="https://github.com/GESS32/verso/blob/main/docs/coding-agents.md">Connect an agent</a></figcaption>
+    </figure>
+    <figure>
+      <img src="docs/media/manifest-to-form.png" width="1920" height="1200" loading="lazy" alt="The file that describes a tool on the left, and the form Verso Deck builds from it on the right">
+      <figcaption><b>Add a tool of your own.</b> Describe a script, an HTTP service or a ComfyUI workflow in one file, and
+        Verso Deck builds the form from it. <a href="https://github.com/GESS32/verso/blob/main/docs/tools.md">Write a tool</a></figcaption>
+    </figure>
+  </section>
+
+  <section>
+    <h2>Before you install</h2>
+    <ul>
+      <li>This is an early version. Use it on a network you trust, and keep copies of the results you need.</li>
+      <li>I have tested one GPU, the AMD Radeon RX 9070 XT. NVIDIA has not been tried on a real card yet.
+        <a href="https://github.com/GESS32/verso/blob/main/docs/hardware-reports.md">What was tested</a></li>
+      <li>Verso Deck is tested only on Apple silicon and is not signed by Apple yet.</li>
+    </ul>
+    <p>Tried it? <a href="https://github.com/GESS32/verso/issues/new?template=install-report.yml">Tell me how it went on your
+      hardware</a>, also when it failed.</p>
+  </section>
+</main>
+
+<footer>
+  <a href="https://github.com/GESS32/verso/blob/main/docs/roadmap.md">Roadmap</a>
+  <a href="https://github.com/GESS32/verso/blob/main/docs/troubleshooting.md">Troubleshooting</a>
+  <a href="https://github.com/GESS32/verso/blob/main/LICENSE">MPL-2.0</a>
+  <a href="https://buymeacoffee.com/gess32">Support Verso</a>
+  <a href="llms.txt">llms.txt</a>
+</footer>
 </html>

@@ -2,7 +2,7 @@
 <rect x="0.5" y="0.5" width="879" height="419" rx="16" fill="#FFFFFF" stroke="#E6DAD8"/>
 <text x="32" y="48" font-size="24" font-weight="700" fill="#241C1E" text-anchor="start">One GPU, several engines</text>
 <text x="32" y="74" font-size="15" font-weight="400" fill="#706065" text-anchor="start">The queue groups jobs by engine and asks before a job stops a running one.</text>
-<text x="848" y="52" font-size="30" font-weight="700" fill="#B03B34" text-anchor="end">3.7× faster</text>
+<text x="848" y="52" font-size="30" font-weight="700" fill="#B03B34" text-anchor="end">2.4× as fast</text>
 <text x="848" y="74" font-size="13" font-weight="400" fill="#706065" text-anchor="end">to the last result</text>
 <rect x="32" y="98" width="14" height="14" rx="3" fill="#B03B34"/>
 <text x="52" y="110" font-size="13" font-weight="400" fill="#706065" text-anchor="start">image (ComfyUI)</text>
@@ -36,9 +36,9 @@
 <text x="32" y="268" font-size="13" font-weight="400" fill="#706065" text-anchor="start">Time to the last result, measured</text>
 <text x="32" y="309" font-size="15" font-weight="600" fill="#241C1E" text-anchor="start">One job at a time</text>
 <path d="M220,290 H616.0 Q620.0,290 620.0,294 V314 Q620.0,318 616.0,318 H220 Z" fill="#E9DEDC"/>
-<text x="630.0" y="309" font-size="15" font-weight="600" fill="#241C1E" text-anchor="start">227 s · 6 engine starts</text>
+<text x="630.0" y="309" font-size="15" font-weight="600" fill="#241C1E" text-anchor="start">118 s · 6 engine starts</text>
 <text x="32" y="353" font-size="15" font-weight="600" fill="#241C1E" text-anchor="start">Verso queue</text>
-<path d="M220,334 H323.48898678414093 Q327.48898678414093,334 327.48898678414093,338 V358 Q327.48898678414093,362 323.48898678414093,362 H220 Z" fill="#B03B34"/>
-<text x="337.48898678414093" y="353" font-size="15" font-weight="600" fill="#241C1E" text-anchor="start">61 s · 2 engine starts</text>
-<text x="32" y="398" font-size="12" font-weight="400" fill="#706065" text-anchor="start">Measured 2026-12-18 on AMD Radeon RX 9070 XT: 3 images (0.5 MP) and 3 chat questions, mixed. The order in the top rows is illustrative.</text>
+<path d="M220,334 H382.10169491525426 Q386.10169491525426,334 386.10169491525426,338 V358 Q386.10169491525426,362 382.10169491525426,362 H220 Z" fill="#B03B34"/>
+<text x="396.10169491525426" y="353" font-size="15" font-weight="600" fill="#241C1E" text-anchor="start">49 s · 2 engine starts</text>
+<text x="32" y="398" font-size="12" font-weight="400" fill="#706065" text-anchor="start">Measured 2026-12-30 on AMD Radeon RX 9070 XT, median of 3 runs: 3 images (0.5 MP), 3 chat questions. The order above is an example.</text>
 </svg>

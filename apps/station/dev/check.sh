@@ -4,13 +4,13 @@
 #   quick        English-only code, fmt, clippy, unit tests: the loop after an edit
 #   build        the binaries the scenarios run (done anyway before the first scenario, unless VERSO_CHECK_BUILT)
 #   <scenario>   only these end-to-end scenarios with the real binaries: core restart mock lan chat comfyui pipelines
-#                station queue trust isolation tools (several may be given, also after quick)
+#                station queue queue-bench trust isolation tools (several may be given, also after quick)
 # Each stage prints one line with its time; its output goes to target/check/<stage>.log and is shown only on failure.
 set -euo pipefail
 cd /src
 LOGS=/src/target/check; mkdir -p "$LOGS"
 export VERSO_UPDATE_CHECK=off   # no scenario asks GitHub; core turns it on against its own list
-SCENARIOS=(core restart mock lan chat comfyui pipelines station queue trust isolation tools)
+SCENARIOS=(core restart mock lan chat comfyui pipelines station queue queue-bench trust isolation tools)
 START=$SECONDS
 
 stage() {

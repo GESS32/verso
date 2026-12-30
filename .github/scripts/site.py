@@ -21,7 +21,15 @@ def main():
         else:
             shutil.copy(source / name, site / name)
     shutil.copy(source / "apps/station/packaging/apt/install.sh", site)
-    shutil.copy(source / ".github/pages/index.html", site)
+    # The front page: the version is the one the installer gives. Its links go to GitHub, where nobody else checks them.
+    front = (source / ".github/pages/index.html").read_text(encoding="utf-8")
+    for name, anchor in re.findall(rf'"{GITHUB}/blob/main/([^"#]+)(?:#([^"]+))?"', front):
+        if not (source / name).is_file():
+            sys.exit(f"index.html: no such file: {name}")
+        headings = re.findall(r"^#+ (.+)$", (source / name).read_text(encoding="utf-8"), re.M)
+        if anchor and anchor not in [re.sub(r"[^\w -]", "", h.lower()).replace(" ", "-") for h in headings]:
+            sys.exit(f"index.html: no such heading: {name}#{anchor}")
+    (site / "index.html").write_text(front.replace("{{VERSION}}", tag.removeprefix("station-v")), encoding="utf-8")
 
     for page in [*site.glob("*.md"), *site.glob("*.txt"), *(site / "docs").rglob("*.md")]:
         folder = (source / page.relative_to(site)).parent

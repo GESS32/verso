@@ -54,11 +54,12 @@ I haven’t tested NVIDIA yet. You install the engines and models yourself.
     <td width="50%">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="docs/media/gpu-sharing-dark.svg">
-        <img src="docs/media/gpu-sharing-light.svg" alt="Six jobs on an RX 9070 XT took 227 seconds with six engine starts or 61 seconds with two starts in the Verso queue.">
+        <img src="docs/media/gpu-sharing-light.svg" alt="Six jobs on an RX 9070 XT took 118 seconds with six engine starts or 49 seconds with two starts in the Verso queue.">
       </picture>
       <p><b>Share one GPU.</b> Verso plans the queue to switch engines less often and runs jobs for the same engine back to back. If a job needs another engine to stop, it waits for your
-      permission. In one test on an AMD Radeon RX 9070 XT, six mixed jobs (three 0.5 MP images and three chat questions)
-      took 61 seconds in the queue and 227 seconds one at a time.</p>
+      permission. On an AMD Radeon RX 9070 XT, six mixed jobs (three 0.5 MP images and three chat questions) took
+      49 seconds in the queue and 118 seconds one at a time, the median of three runs each.
+      <a href="docs/hardware-reports.md#six-jobs-with-the-queue-and-without">How it was measured</a>.</p>
     </td>
     <td width="50%">
       <img src="docs/media/deck-run.gif" alt="Verso Deck: pick a tool, choose a file, watch the progress, open the result">
