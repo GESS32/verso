@@ -142,6 +142,9 @@ VERSO_STATION_DRIVER=/usr/bin/verso-station-driver
    verso devices pair laptop
    ```
 
+   如果你是通过 SSH 设置工作站的，请先运行 `loginctl enable-linger`。否则你一退出登录，工作站就会停止，
+   另一台电脑会收到 “Connection refused” 错误。
+
 3. 十分钟内，在另一台电脑上用这个一次性配对码，方式二选一。
 
    - **[Mac 上的 Verso Deck](../../deck.md#pair-with-the-station)** —— 粘贴完整的 `verso://pair?…` 链接。

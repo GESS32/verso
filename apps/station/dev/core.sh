@@ -19,7 +19,10 @@ verso status --json | jq -e '.runs.queued == 0' >/dev/null || bad "no profile: t
 verso auth status --json | jq -e '.device == null and (.permissions | index("tools.trust") == null)' >/dev/null ||
     bad "no profile: auth status"
 verso profile list | grep -q "(this machine)" || bad "no profile: profile list"
-code 0 verso devices list
+code 0 verso devices list; grep -q "verso devices pair NAME" err || bad "no paired devices, and no word on how to connect one"
+code 0 verso station add; [ ! -s out ] && grep -q "VERSO_STATION_DRIVER=" err || bad "nothing to add, and no word on how to turn on the driver"
+code 0 verso station add --json; jq -e '.templates == []' out >/dev/null && [ ! -s err ] || bad "an empty list of forms as JSON"
+code 1 verso station add comfyui; grep -q "set VERSO_STATION_DRIVER" err || bad "no driver, and no word on how to turn it on"
 ok "without a profile: the server on this machine, or exit code 2 and a hint"
 profiles() { env VERSO_CONFIG="$T/$1.json" VERSO_DATA_DIR="$2" verso "${@:3}"; }
 profiles beside data profile add agent --url http://127.0.0.1:9 --token-file data/token | grep -q "profile use agent" || bad "no word on how to choose a profile"

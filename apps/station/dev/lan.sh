@@ -43,7 +43,7 @@ code 2 on phone profile add x --url http://127.0.0.1:8795 --fingerprint "$KEY"
 ok "an unknown or wrong key is refused before the token is sent"
 for d in phone laptop; do
     on $d profile add home --url "$URL" --fingerprint "$KEY" >/dev/null; on $d profile use home >/dev/null
-    code 4 on $d auth status
+    code 4 on $d auth status; grep -q "no token: run verso devices pair NAME" err || bad "no token, and no word on pairing"
     code 4 on $d auth login --with-token <<<wrong; code 4 on $d auth status
     code 0 on $d auth login --with-token <$d.token; code 0 on $d auth login --with-token <$d.token; code 0 on $d auth status
     [ "$(find $d/tokens -type f | wc -l)" = 1 ] && [ "$(stat -c %a $d/tokens/*)" = 600 ] || bad "saved token"
