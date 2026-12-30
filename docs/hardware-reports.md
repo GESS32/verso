@@ -15,8 +15,8 @@ machine as well, with its own kernel and AppArmor.
 
 Not tested yet:
 
-- **NVIDIA.** The sandbox lets a tool use the GPU, and the driver reads the memory of the GPU through `nvidia-smi`, but I
-  have run neither on a real card. The station's load does not show NVIDIA GPUs: it reads only AMD sensors.
+- **NVIDIA.** The sandbox lets a tool use the GPU, and the station reads the load and the memory of the GPU through `nvidia-smi`,
+  but I have run neither on a real card. The reading was tested on recorded answers of real cards, from an RTX 2080 SUPER to an H100.
 - **Intel GPUs.**
 - **More than one GPU.** The queue treats the station as one GPU.
 - **Ubuntu 24.04 with a GPU**, and other Linux distributions.

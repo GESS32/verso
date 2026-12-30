@@ -4,6 +4,15 @@
 . "$(dirname "$0")/core-common.sh"
 
 ffmpeg -nostdin -v error -f lavfi -i testsrc=d=2 -f lavfi -i sine=d=2 -shortest "κλιπ 1.mp4"
+# An NVIDIA GPU, with more memory than the real one of this machine may have.
+mkdir bin; export PATH="$T/bin:$PATH"
+cat >bin/nvidia-smi <<'SMI'
+#!/bin/sh
+[ "$*" = "--query-gpu=memory.total,memory.used,utilization.gpu,temperature.gpu,power.draw --format=csv,noheader,nounits" ] || exit 2
+echo "8192, 1, 0, 30, 9.50"
+echo "97887, 1474, 7, 41.50, 84.24"
+SMI
+chmod +x bin/nvidia-smi
 start
 code 2 env VERSO_DATA_DIR="$T/none" verso status; grep -q "no profile selected.*enable --now verso-station.*verso devices pair" err || bad "no hint"
 verso status --json | jq -e '.runs.queued == 0' >/dev/null || bad "no profile: the server on this machine"
@@ -118,6 +127,9 @@ curl -fs -H "$H" $API/stats | jq -e '.ram_total > 0 and .ram <= .ram_total and (
 EVENTS=$(curl -s -N -m 3 -H "$H" $API/stats/stream || true)
 [ "$(grep -c '^event: stats' <<<"$EVENTS")" -ge 1 ] && grep '^data: ' <<<"$EVENTS" | head -1 | cut -c7- | jq -e '.ram_total > 0' >/dev/null || bad "stats stream"
 ok "machine load: a reading from /proc, and a stream of them"
+curl -fs -H "$H" $API/stats | jq -e '.vram_total == 97887 * 1048576 and .vram == 1474 * 1048576 and .gpu_busy == 7 and .gpu_temp == 41.5
+    and .gpu_w == 84.24 and .gpu_hot == null and (.watts == null or .watts > 84)' >/dev/null || bad "the sensors of an NVIDIA GPU"
+ok "machine load: an NVIDIA GPU through nvidia-smi, the larger of two"
 
 INPUT=$(jq -c .input run.json)
 for i in 1 2 3 4; do echo "$INPUT" | verso runs create $TOOL --input - --idempotency-key k1 >id$i & P[i]=$!; done

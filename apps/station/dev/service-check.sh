@@ -12,12 +12,18 @@ docker run -d --rm --name $name --privileged --cgroupns private --tmpfs /run --t
     export DEBIAN_FRONTEND=noninteractive
     apt-get update -qq && apt-get install -y -qq systemd systemd-sysv dbus-user-session ffmpeg curl jq /verso.deb >/var/log/apt.log 2>&1 &&
     exec /sbin/init' >/dev/null
-for _ in $(seq 180); do
+# most of it is apt downloading the packages, and a mirror may be slow
+for _ in $(seq 400); do
     docker exec $name systemctl is-system-running 2>/dev/null | grep -qE 'running|degraded' && ready=1 && break
     docker inspect $name >/dev/null 2>&1 || break
     sleep 1
 done
-[ -n "${ready:-}" ] || { echo "FAIL: service: systemd did not start in the container"; docker logs $name 2>&1 | tail; exit 1; }
+[ -n "${ready:-}" ] || {
+    echo "FAIL: service: systemd did not start in the container"; docker logs $name 2>&1 | tail
+    # PID 1 is still the shell: apt did not end; systemd: these are the units it waits for
+    docker exec $name sh -c 'echo "PID 1: $(tr "\0" " " </proc/1/cmdline | head -c 80)"; tail -5 /var/log/apt.log; systemctl list-jobs; systemctl --failed' 2>&1 | tail -40 || true
+    exit 1
+}
 # from a file: the commands of the check must not read the rest of it as their input
 docker exec -i $name sh -c 'cat >/check.sh && exec bash /check.sh </dev/null' <<'CHECK'
 set -euo pipefail
@@ -41,8 +47,9 @@ as "verso tools install slow && verso tools activate test/slow --version 1.0.0" 
 run() { as "echo '{\"seconds\": $1}' | verso runs create test/slow --input -"; }
 R=$(run 0); as "verso runs wait $R --timeout 1m" >/dev/null
 A=$(as "verso runs view $R --json" | grep -o 'art_[0-9a-f]*' | head -1)
-R=$(run 8); sleep 1
-as "curl -sSf --limit-rate 1500000 -H \"Authorization: Bearer \$(cat .local/share/verso/token)\" http://127.0.0.1:8790/api/v1/artifacts/$A/content -o fetched" 2>/tmp/fetch.log & FETCH=$!
+# both outlast the upgrade below by far, also when apt is slow: a station that has nothing left to do restarts at once
+R=$(run 30); sleep 1
+as "curl -sSf --limit-rate 650000 -H \"Authorization: Bearer \$(cat .local/share/verso/token)\" http://127.0.0.1:8790/api/v1/artifacts/$A/content -o fetched" 2>/tmp/fetch.log & FETCH=$!
 
 mkdir /tmp/next; dpkg-deb -R /verso.deb /tmp/next
 sed -i 's/^\(Version: .*\)/\1+next/' /tmp/next/DEBIAN/control
@@ -50,7 +57,7 @@ echo '# from the new version' >>/tmp/next/usr/lib/systemd/user/verso-station.ser
 dpkg-deb --root-owner-group -Znone --build /tmp/next /tmp/next.deb >/dev/null
 apt-get install -y -qq /tmp/next.deb >/tmp/apt.log 2>&1 || { tail /tmp/apt.log; bad "apt upgrade"; }
 Q=$(run 0); sleep 6
-[ "$(pid)" = "$first" ] || bad "the station left in the middle of a run"
+[ "$(pid)" = "$first" ] || bad "the station left in the middle of a run, or the run ended before the upgrade: $(as "verso runs view $R --json" | jq -r .status)"
 as "verso status --json" | jq -e '.restart_pending and (.restart_by_hand | not)' >/dev/null || bad "the station restarts itself, and says it does not"
 as "verso status" | grep -q "another version is installed" || bad "status does not tell of the restart"
 wait $FETCH || bad "the restart broke off a download: $(cat /tmp/fetch.log)"

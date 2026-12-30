@@ -46,6 +46,7 @@ jobs:
   package:
     needs: version
     strategy:
+      fail-fast: false   # one that failed is run again, and the other need not be
       matrix:
         include:
           - { arch: amd64, runner: ubuntu-24.04 }
@@ -94,6 +95,7 @@ jobs:
   cli-check:
     needs: cli
     strategy:
+      fail-fast: false
       matrix:
         runner: [macos-26, macos-26-intel]
     runs-on: ${{ matrix.runner }}

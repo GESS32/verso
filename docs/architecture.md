@@ -181,8 +181,8 @@ Places where the code does not follow the principles yet:
 
 - **ComfyUI is built in.** Running a workflow is part of the station and not a package, because packages have no
   long-running part of their own.
-- **The station reads the sensors itself**, and only on Linux: AMD GPUs through `amdgpu`, the processor's power through
-  Intel RAPL. A missing sensor is shown as missing. The better place is the driver.
+- **The station reads the sensors itself**, and only on Linux: AMD GPUs through `amdgpu`, NVIDIA GPUs through
+  `nvidia-smi`, the processor's power through Intel RAPL. A missing sensor is shown as missing. The better place is the driver.
 - **`/v1` may carry extras of llama.cpp**, such as `timings`. Clients may show them but must work without them.
 
 ## Where it is in the code
