@@ -1,6 +1,7 @@
 #!/bin/bash
 # Wait until these jobs of CI are green for a commit of main: .github/scripts/checked.sh COMMIT JOB...
 # CI checks every commit of main in full, so a release waits for that instead of doing it again. Needs gh and jq.
+# In a workflow it also names that run, for the packages to be taken from it: the output "run".
 #   WAIT=15 seconds between the questions, TRIES=200 of them
 set -euo pipefail
 commit=$1; shift
@@ -20,7 +21,10 @@ for ((i = 1; i <= ${TRIES:-200}; i++)); do
             *) echo "::error::$job of $commit: $state, see https://github.com/$GITHUB_REPOSITORY/actions/runs/$run"; exit 1 ;;
         esac
     done
-    [ ${#left[@]} -gt 0 ] || { echo "checked in main: $*"; exit; }
+    if [ ${#left[@]} = 0 ]; then
+        echo "checked in main: $*"; [ -z "${GITHUB_OUTPUT:-}" ] || echo "run=$run" >>"$GITHUB_OUTPUT"
+        exit
+    fi
     echo "waiting for ${left[*]}"
 done
 echo "::error::CI did not finish for $commit"; exit 1

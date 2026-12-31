@@ -75,27 +75,151 @@ jobs:
           persist-credentials: false
       - run: apps/station/desktop/dev/check.sh
 
-  # what a release does with the package, on every change of main: a failure should not wait for the release
+  # The packages of every commit of main, for a release to take: release-station.yml builds nothing again. So whatever is
+  # wrong with them stops the release before its tag. Built without the cache of the job "station".
   package:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    strategy:
+      fail-fast: false   # one that failed is run again, and the other need not be
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - run: apps/station/dev/run.sh dev/deb.sh
-      # on the runner itself, a real Ubuntu; the containers of the next checks need the restriction off
+      # the window is one package for both architectures
+      - if: matrix.arch == 'amd64'
+        run: apps/station/desktop/dev/deb.sh
+      # on the runner itself, a real Ubuntu
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1 && apps/station/dev/kernel-check.sh --here
-      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - run: apps/station/dev/package-check.sh
-      - run: apps/station/desktop/dev/deb.sh && apps/station/desktop/dev/deb-check.sh
-      - run: apps/station/packaging/apt/test.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: deb-${{ matrix.arch }}
+          path: apps/station/deb/*.deb
+          if-no-files-found: error
+          overwrite: true   # when all jobs run again
 
-  deck:
+  package-check:
+    needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+        ubuntu: ["24.04", "26.04"]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: deb-${{ matrix.arch }}
+          path: apps/station/deb
+      # the containers of the check need the restriction off
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Install on a clean Ubuntu, and upgrade from the releases before this one
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARCH: ${{ matrix.arch }}
+          IMAGES: ubuntu:${{ matrix.ubuntu }}
+        run: |
+          .github/scripts/released-debs.sh before "$(.github/scripts/source-tag.sh)" "$ARCH" "$RUNNER_TEMP/before"
+          shopt -s nullglob
+          apps/station/dev/package-check.sh "$RUNNER_TEMP"/before/*.deb
+
+  # the window and the repository, with a key made for this run and the installer the site would have
+  repository-check:
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: deb-amd64
+          path: apps/station/deb
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(.github/scripts/source-tag.sh)
+          newest=$(.github/scripts/newest-release.sh "$tag")
+          if [ "$newest" != "$tag" ]; then
+              git show "$newest:apps/station/packaging/apt/install.sh" >"$RUNNER_TEMP/install.sh"
+              export INSTALLER=$RUNNER_TEMP/install.sh
+          fi
+          apps/station/desktop/dev/deb-check.sh & window=$!
+          apps/station/packaging/apt/test.sh
+          wait $window
+
+  # the verso command for a Mac, what the Homebrew formula downloads
+  cli:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: apps/station/packaging/macos/verso-cli.sh --archive cli
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cli
+          path: cli/*.tar.gz
+          if-no-files-found: error
+          overwrite: true
+
+  # A Mac with Intel, as for Deck: one with Apple silicon may not come at all. It cannot run the half for Apple silicon,
+  # so it checks the signature of that half: without a valid one macOS kills the program at its start.
+  cli-check:
+    needs: cli
+    runs-on: macos-26-intel
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cli
+          path: cli
+      # the archive is named after the version in the sources, which may be a prerelease; formula.sh takes only releases
+      - run: |
+          tar -xzf cli/*.tar.gz -C "$RUNNER_TEMP"
+          tag=$(.github/scripts/source-tag.sh)
+          [ "$("$RUNNER_TEMP/verso" --version)" = "verso ${tag#station-v}" ]
+          codesign --verify --strict --arch arm64 "$RUNNER_TEMP/verso"
+          case $tag in *-v*-*) ;; *) .github/scripts/tap-test.sh verso cli/*.tar.gz ;; esac
+
+  # one name for a release to wait for: this job is skipped, and the release stops, when one of them fails
+  packages:
+    needs: [package, package-check, repository-check, cli, cli-check]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: echo "The packages of this commit may be released"
+
+  # Three Macs at once: one after another it takes a quarter of an hour. For a free Mac with Apple silicon GitHub may
+  # take 15 minutes and then give up, so they are with Intel.
+  deck-checks:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.deck != 'false' }}
-    runs-on: macos-26-intel   # for a free Mac with Apple silicon GitHub may take 15 minutes and then give up
+    strategy:
+      fail-fast: false
+      matrix:
+        run:
+          - apps/deck/macos/build-app.sh --check
+          - apps/deck/macos/dev/dmg.sh dmg
+          - .github/scripts/tap-test.sh verso-deck
+    runs-on: macos-26-intel
     timeout-minutes: 30
     env:
       DEVELOPER_DIR: /Library/Developer/CommandLineTools   # as Homebrew builds it for those without Xcode
@@ -103,9 +227,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: apps/deck/macos/build-app.sh --check
-      - run: apps/deck/macos/dev/dmg.sh "$RUNNER_TEMP/dmg"
-      - run: .github/scripts/tap-test.sh verso-deck
+      - run: ${{ matrix.run }}
+
+  # the name that the rules of main and a release of Deck wait for
+  deck:
+    needs: [changes, deck-checks]
+    if: ${{ !cancelled() && needs.changes.outputs.deck != 'false' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: '[ "$RESULT" = success ]'
+        env:
+          RESULT: ${{ needs.deck-checks.result }}
 
   texts:
     runs-on: ubuntu-24.04

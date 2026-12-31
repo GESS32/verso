@@ -13,7 +13,7 @@ BIN_DIR=${BIN_DIR:-$HOME/bin}
 MACOS=13.0   # the oldest one it runs on, as for Deck
 case "$(uname -m)" in arm64) target=aarch64-apple-darwin ;; *) target=x86_64-apple-darwin ;; esac
 [ -z "$archive" ] || target=universal2-apple-darwin
-rust=$(sed -n 's/^FROM //p' "$STATION/dev/Dockerfile")   # the same Rust as the server
+rust=$(sed -n 's/^FROM \(rust:[^ ]*\).*/\1/p' "$STATION/dev/Dockerfile")   # the same Rust as the server
 docker build -q -t verso-mac-build - >/dev/null <<DOCKERFILE
 FROM $rust
 RUN apt-get update && apt-get install -y --no-install-recommends python3-pip cmake && rm -rf /var/lib/apt/lists/* \

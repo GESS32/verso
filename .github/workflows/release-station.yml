@@ -27,7 +27,7 @@ jobs:
           persist-credentials: false
       - run: .github/scripts/check-tag.sh "$TAG"
 
-  # CI has checked this commit in main, or is still at it
+  # CI has built and checked the packages of this commit in main, or is still at it
   checks:
     needs: version
     runs-on: ubuntu-24.04
@@ -35,92 +35,24 @@ jobs:
     permissions:
       actions: read
       contents: read
+    outputs:
+      run: ${{ steps.checked.outputs.run }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: .github/scripts/checked.sh "$(git rev-parse HEAD)" station window texts
+      - id: checked
+        run: .github/scripts/checked.sh "$(git rev-parse HEAD)" station window texts packages
         env:
           GH_TOKEN: ${{ github.token }}
-
-  package:
-    needs: version
-    strategy:
-      fail-fast: false   # one that failed is run again, and the other need not be
-      matrix:
-        include:
-          - { arch: amd64, runner: ubuntu-24.04 }
-          - { arch: arm64, runner: ubuntu-24.04-arm }
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - run: apps/station/dev/run.sh dev/deb.sh
-      # on the runner itself, a real Ubuntu; the containers of the next checks need the restriction off
-      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1 && apps/station/dev/kernel-check.sh --here
-      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - name: Install on a clean Ubuntu, and upgrade from the releases before this one
-        env:
-          GH_TOKEN: ${{ github.token }}
-          ARCH: ${{ matrix.arch }}
-        run: |
-          .github/scripts/released-debs.sh before "$TAG" "$ARCH" "$RUNNER_TEMP/before"
-          shopt -s nullglob
-          apps/station/dev/package-check.sh "$RUNNER_TEMP"/before/*.deb
-      # the window is one package for both architectures
-      - if: matrix.arch == 'amd64'
-        run: apps/station/desktop/dev/deb.sh && apps/station/desktop/dev/deb-check.sh
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: deb-${{ matrix.arch }}
-          path: apps/station/deb/*.deb
-          if-no-files-found: error
-
-  # the verso command for a Mac, what the Homebrew formula downloads
-  cli:
-    needs: version
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - run: apps/station/packaging/macos/verso-cli.sh --archive cli
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: cli
-          path: cli/*.tar.gz
-          if-no-files-found: error
-
-  # A Mac with Intel, as in ci.yml: one with Apple silicon may not come at all. It cannot run the half for Apple silicon,
-  # so it checks the signature of that half: without a valid one macOS kills the program at its start.
-  cli-check:
-    needs: cli
-    runs-on: macos-26-intel
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: cli
-          path: cli
-      # the archive is named after the version in the sources, which may be a prerelease; formula.sh takes only releases
-      - run: |
-          tar -xzf cli/*.tar.gz -C "$RUNNER_TEMP"
-          [ "$("$RUNNER_TEMP/verso" --version)" = "verso ${TAG#station-v}" ]
-          codesign --verify --strict --arch arm64 "$RUNNER_TEMP/verso"
-          case $TAG in *-v*-*) ;; *) .github/scripts/tap-test.sh verso cli/*.tar.gz ;; esac
 
   # a draft: the maintainer edits its notes, then lets the job "site" run
   draft:
-    needs: [checks, package, cli]
+    needs: checks
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
+      actions: read
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
@@ -133,16 +65,27 @@ jobs:
           pattern: deb-*
           path: debs
           merge-multiple: true
+          run-id: ${{ needs.checks.outputs.run }}
+          github-token: ${{ github.token }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: cli
           path: assets
+          run-id: ${{ needs.checks.outputs.run }}
+          github-token: ${{ github.token }}
       - run: |
           # GitHub would turn the ~ of a prerelease into a dot
           for deb in debs/*.deb; do name=${deb##*/}; cp "$deb" "assets/${name//\~/-}"; done
           cp shared/api/openapi.json shared/api/manifest.schema.json assets/
           (cd assets && sha256sum -- * >SHA256SUMS)
           .github/scripts/draft-release.sh "$TAG" "Verso Station ${TAG#station-v}" assets/*
+      # the same files for the repository, whatever happens to that run of CI meanwhile
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: debs
+          path: debs/*.deb
+          if-no-files-found: error
+          overwrite: true
 
   site:
     needs: draft
@@ -159,9 +102,8 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: deb-*
+          name: debs
           path: debs
-          merge-multiple: true
       # first, so that whatever comes out from here on stops the publication
       - id: published
         env:
@@ -194,7 +136,7 @@ jobs:
           retention-days: 7   # a failed publication can be repeated that long
 
   publish:
-    needs: [site, cli-check]
+    needs: site
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment:

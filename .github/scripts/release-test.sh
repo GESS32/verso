@@ -55,11 +55,14 @@ jobs() { jq -n --arg station "$1" '{jobs: [{name: "station", conclusion: (if $st
 ! checked || bad "without an answer a commit counts as checked"
 echo '{"workflow_runs": []}' >"$RUNS"; jobs success; ! checked || bad "a commit without a run of CI counts as checked"
 echo '{"workflow_runs": [{"id": 7}]}' >"$RUNS"; checked || bad "a green commit is refused, or the job of another product stops it"
+GITHUB_OUTPUT=$tmp/output checked && [ "$(cat "$tmp/output")" = run=7 ] || bad "the run to take the packages from is not named"
 for state in "" failure cancelled skipped; do jobs "$state"; ! checked || bad "a commit counts as checked with a job that is '$state'"; done
 
 changes() { [ "$(printf '%s\n' $1 | ./changes.sh | xargs)" = "station=$2 deck=$3" ] || bad "the checks for $1"; }
 changes "apps/station/Cargo.toml apps/station/Cargo.lock README.md" true false
 changes "apps/deck/VERSION docs/deck.md" false true
 changes "README.md docs/media/notch.gif skills/verso/SKILL.md" false false
-changes "shared/api/openapi.json" true true; changes ".github/workflows/ci.yml" true true; changes "something/new" true true
+changes "shared/api/openapi.json .github/workflows/release-station.yml .github/scripts/released-debs.sh" true false
+changes ".github/scripts/check-texts.py .github/pages/index.html" false false; changes "shared/swift/VersoTrust.swift" true true
+changes ".github/workflows/ci.yml" true true; changes "something/new" true true
 echo "ok"
