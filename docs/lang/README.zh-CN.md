@@ -32,7 +32,7 @@ Verso 把本地 AI 和其他工具的任务排进队列，让它们共用一块 
 
 假设你正在和本地模型聊天，又想生成几张图片。如果两者用同一块 GPU，Verso 会把同一引擎的任务一个接一个地运行，
 这样重新加载模型的次数就更少。如果聊天引擎需要停下，Verso 会先问一声。
-在你于终端或 Verso Deck 中允许之前，任务会一直等待。
+在你于终端、工作站窗口或 Verso Deck 中允许之前，任务会一直等待。
 
 **一台电脑就够了。** Verso Station 自带 Verso CLI。在那台电脑的终端里运行 `verso`，或者让 AI 智能体使用同样的工具。
 你也可以用 Verso Deck 从 Mac 连接。
@@ -70,6 +70,23 @@ NVIDIA 还没测过。引擎和模型需要你自己安装。
     <td width="50%">
       <img src="../media/deck-run.gif" alt="Verso Deck：选择工具，选取文件，查看进度，打开结果">
       <p><b>从你的 Mac 运行任务。</b>在菜单栏选择工具和文件。在 Verso Deck 中跟踪任务，完成后打开结果。</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="../media/window-overview-dark.png">
+        <img src="../media/window-overview-light.png" alt="Verso Station 窗口的概览页：一个任务在等待允许切换引擎，聊天模型正在运行，下方是队列以及 GPU、显存和处理器的负载。">
+      </picture>
+      <p><b>在窗口中查看工作站。</b>在 Ubuntu 26.04 或更新版本上，<a href="../window.md">窗口</a>会显示正在运行的内容、
+      等你答复的任务和电脑的负载。你可以启动和停止引擎、启用工具，并连接其他设备。</p>
+    </td>
+    <td width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="../media/window-files-dark.png">
+        <img src="../media/window-files-light.png" alt="Verso Station 窗口的文件页：工作站生成的水槽、钟、锤子和铁砧的图片。">
+      </picture>
+      <p><b>所有结果都在一处。</b>查看图片、视频、声音和文字，下载或删除它们，并决定工作站保留多久。</p>
     </td>
   </tr>
   <tr>
@@ -117,6 +134,9 @@ curl -fsSL https://gess32.github.io/verso/install.sh | sh   # 添加带签名的
 systemctl --user enable --now verso-station
 verso status
 ```
+
+如果还想要工作站的[窗口](../window.md)，再运行 `sudo apt install verso-desktop`。它需要 Ubuntu 26.04 或更新版本：
+更早的版本没有它所用的那个版本的系统库 libadwaita。工作站和 `verso` 不需要这个库。
 
 <details>
 <summary>不使用脚本</summary>
