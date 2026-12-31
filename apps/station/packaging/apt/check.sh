@@ -36,7 +36,9 @@ for channel in stable beta; do
     if grep -q '^Package: verso-desktop$' "apt/dists/$channel/main/binary-$arch/Packages"; then
         # its own check is apps/station/desktop/dev/deb-check.sh: here only that apt finds it, and that the installer speaks of it
         said="sudo apt install verso-desktop"; [ "$(. /etc/os-release; echo "${VERSION_ID%%.*}")" -ge 26 ] || said="needs Ubuntu 26.04"
-        grep -q "$said" /tmp/log || bad "$channel: install.sh does not say: $said"
+        # with a prerelease the site keeps the installer of the last release, which may not know the window yet
+        if ! grep -q verso-desktop install.sh; then echo "ok  apt: the installer is of a release without the window"
+        else grep -q "$said" /tmp/log || bad "$channel: install.sh does not say: $said"; fi
         apt-get install -s verso-desktop >/tmp/log 2>&1 && grep -qF "Inst verso-desktop ($want " /tmp/log || bad "$channel: verso-desktop $want cannot be installed"
         echo "ok  apt: the window, $channel: $want"
     fi
