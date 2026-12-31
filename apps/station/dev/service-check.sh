@@ -14,7 +14,10 @@ docker run -d --rm --name $name --privileged --cgroupns private --tmpfs /run --t
     exec /sbin/init' >/dev/null
 # most of it is apt downloading the packages, and a mirror may be slow
 for _ in $(seq 400); do
-    docker exec $name systemctl is-system-running 2>/dev/null | grep -qE 'running|degraded' && ready=1 && break
+    # "degraded" comes with an error code, and with pipefail a pipe to grep would lose it. It is enough here: on a
+    # machine with a console of its own (GitHub, not a Mac) getty@tty1 of the container starts too, and sometimes fails
+    state=$(docker exec $name systemctl is-system-running 2>/dev/null) || true
+    case $state in running | degraded) ready=1; break ;; esac
     docker inspect $name >/dev/null 2>&1 || break
     sleep 1
 done
