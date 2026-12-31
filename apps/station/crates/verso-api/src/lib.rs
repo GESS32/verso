@@ -162,6 +162,21 @@ pub struct Device {
     pub created_at: String,
     /// Accurate to a minute.
     pub last_used_at: Option<String>,
+    /// The device that added this one, itself or with its pairing code; revoking it revokes this one too. Absent when
+    /// it was added with a token of the station, when that is not known, and once the other device is gone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub added_by: Option<String>,
+}
+
+/// `DELETE /api/v1/admin/devices/{device_id}`: the device and those that went with it.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct RevokedDevice {
+    #[serde(flatten)]
+    pub device: Device,
+    /// The devices it had added, and those they had added in turn: revoked with it.
+    #[serde(default)]
+    pub also_revoked: Vec<Device>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -213,6 +228,11 @@ pub struct Me {
     /// after its pairing. A client only adds them to its own list: the pinned key keeps a wrong address harmless.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub addresses: Vec<String>,
+    /// Private networks turned on at the station. An entry stays while the network is on, also when it is down for a
+    /// while, and then its addresses may be empty; a client forgets the addresses it learned from a network that is
+    /// not in the list any more. Absent — an older server: nothing is known and nothing is forgotten.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub networks: Option<Vec<ReachedBy>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -236,6 +256,104 @@ pub struct HttpsAccess {
     pub urls: Vec<String>,
     /// Fingerprint of the server's public key, see `fingerprint`.
     pub fingerprint: String,
+}
+
+/// What a driver prints for `networks`: the private networks this machine is in. The names, addresses and hints are
+/// the driver's own; the server resolves them for the language of the requester and never passes the maps on, so
+/// these stay out of the public schemas, as `DriverStatus` does.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DriverNetworks {
+    pub networks: Vec<DriverNetwork>,
+}
+
+/// One private network as the machine that holds the station sees it.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DriverNetwork {
+    pub network_id: String,
+    pub title: String,
+    #[serde(default, skip_serializing_if = "Titles::is_empty")]
+    pub titles: Titles,
+    pub state: NetworkState,
+    /// What is wrong and what to do on the station, or what needs attention soon; absent while all is well.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+    #[serde(default, skip_serializing_if = "Titles::is_empty")]
+    pub details: Titles,
+    /// IP addresses of this computer in the network, without a port; only when the state is `Up`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub addresses: Vec<String>,
+    /// Names the devices of the network find this computer by; only when the state is `Up`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub names: Vec<String>,
+    /// What a device needs in order to reach the station through this network; clients show it when no address
+    /// answers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hint: Option<String>,
+    #[serde(default, skip_serializing_if = "Titles::is_empty")]
+    pub hints: Titles,
+}
+
+/// How a private network of the station is doing, whichever program carries it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum NetworkState {
+    /// This computer is in the network.
+    Up,
+    /// Installed, but turned off, starting or not answering.
+    Down,
+    /// It needs a sign-in or an approval before it joins.
+    SignedOut,
+    /// Not installed on the station.
+    Missing,
+    #[serde(other)]
+    Unknown,
+}
+
+/// `GET /api/v1/admin/networks`: one private network of the station, the texts already in the client's language.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct Network {
+    pub network_id: String,
+    pub title: String,
+    /// The owner of the station turned this network on for clients.
+    pub enabled: bool,
+    pub state: NetworkState,
+    /// What is wrong, or what needs attention soon; absent while all is well.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+    /// The addresses devices are given now; empty while the network is off or not up.
+    pub urls: Vec<String>,
+    /// Addresses of the server's settings (`--listen-https`) that take connections through this network whatever
+    /// `enabled` says.
+    pub by_settings: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct NetworkList {
+    pub networks: Vec<Network>,
+}
+
+/// `PATCH /api/v1/admin/networks/{network_id}`: the switch of one network for the clients of the station.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct UpdateNetwork {
+    pub enabled: bool,
+}
+
+/// A private network a device may reach the station through, an entry of `networks` of `Me`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct ReachedBy {
+    pub network_id: String,
+    pub title: String,
+    /// Addresses learned from the station; empty while the network is down for a while.
+    pub addresses: Vec<String>,
+    /// What the device needs, in the client's language; clients show it when no address answers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hint: Option<String>,
 }
 
 /// Ask for a pairing code: the device that redeems it gets a token with this name and role.

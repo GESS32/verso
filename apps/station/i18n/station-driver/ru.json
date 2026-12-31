@@ -1,0 +1,11 @@
+{
+  "Outside the home network the station answers through Tailscale. Turn on Tailscale on this device.": "Вне домашней сети станция отвечает через Tailscale. Включите Tailscale на этом устройстве.",
+  "Tailscale is not installed on the station.": "Tailscale не установлен на станции.",
+  "Tailscale is turned off on the station. To turn it on, run: tailscale up": "Tailscale выключен на станции. Чтобы включить его, выполните: tailscale up",
+  "The Tailscale service does not answer on the station.": "Служба Tailscale не отвечает на станции.",
+  "The station is not signed in to Tailscale. To sign in, run: sudo tailscale up": "Станция не вошла в Tailscale. Чтобы войти, выполните: sudo tailscale up",
+  "The station waits for approval in the Tailscale admin console.": "Станция ждёт одобрения в панели администратора Tailscale.",
+  "Tailscale is starting on the station.": "Tailscale запускается на станции.",
+  "Tailscale has not given the station an address yet.": "Tailscale ещё не дал станции адрес.",
+  "The station's Tailscale key expires on {date}, and then it leaves the network. Renew the key or turn off key expiry in the Tailscale admin console.": "Ключ станции в Tailscale истекает {date}, и тогда она выйдет из сети. Обновите ключ или отключите срок действия ключа в панели администратора Tailscale."
+}

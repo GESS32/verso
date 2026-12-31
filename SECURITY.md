@@ -19,9 +19,13 @@ problem is still there.
 ## What Verso protects
 
 - **The network.** The station listens on its own machine only until its administrator opens it. From the network it takes
-  HTTPS only, and only the tokens of paired devices. Clients check the station's key by its fingerprint.
-- **Devices.** Each has a token of its own with its own permissions, and it can be cut off at any time. The tokens in
-  `token` and `admin-token` work only on the station itself.
+  HTTPS only, and only the tokens of paired devices. Clients check the station's key by its fingerprint. A private
+  network is off until the owner turns it on, on the station itself, with the administrator token, never over the
+  network. Through it the station takes HTTPS and the tokens of paired devices only, as from the home network, and
+  turning it off closes its address and cuts the connections at once. An address set in the settings file stays open
+  whatever the switch says.
+- **Devices.** Each has a token of its own with its own permissions, and it can be cut off at any time, together with the
+  devices it added. The tokens in `token` and `admin-token` work only on the station itself.
 - **Programs of tools** run in a sandbox. They cannot read your home directory, the station's keys and tokens or other
   tools' files, and have no network unless their manifest asks for it.
 - **Consent.** The station does not stop a running engine for a job until someone with the permission `station.control`

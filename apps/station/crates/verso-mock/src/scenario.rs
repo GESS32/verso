@@ -62,6 +62,9 @@ pub async fn load(
 ) -> anyhow::Result<()> {
     station.reset(scenario == Scenario::Busy);
     app.station.forget().await;
+    // The one private network is off again, and the loop drops every address it had opened for it.
+    app.db.call(|c| verso_station::networks::store(c, crate::station::NETWORK_ID, false)).await?;
+    app.networks.wake();
     // Nothing may be taken from the queue while the state is being replaced.
     frozen.store(true, Ordering::SeqCst);
     *app.pairing_failures.lock().unwrap() = Default::default();

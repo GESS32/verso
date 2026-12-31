@@ -34,6 +34,7 @@
   "The result file is gone from the station": "Файл результата пропал со станции",
   "The run is still active, cancel it first": "Задача ещё не закончилась — сначала отмените её",
   "The run was interrupted by a Verso Station restart": "Задачу прервал перезапуск Verso Station",
+  "The station cannot listen on {address}: another program may be using it.": "Станция не может слушать адрес {address}: его, возможно, занимает другая программа.",
   "The station does not let the tool use a program it needs": "Станция не даёт инструменту доступа к нужной ему программе",
   "The station's disk filled up during the run": "Во время задачи заполнился диск станции",
   "The station's disk is nearly full: free some space on it": "Диск станции почти заполнен — освободите на нём место",

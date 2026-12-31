@@ -16,6 +16,7 @@ pub mod i18n;
 pub mod isolation;
 pub(crate) mod llm;
 mod mcp;
+pub mod networks;
 mod nvidia;
 pub mod pipeline;
 pub mod releases;
@@ -82,6 +83,8 @@ pub struct App {
     pub stats: stats::Hub,
     /// The latest station reading and the change in progress.
     pub station: station::Control,
+    /// The private networks (Tailscale and the like) the administrator turned on, and the addresses they serve on.
+    pub networks: networks::Networks,
     /// What the `/v1` journal keeps; set from the settings before the server starts serving.
     pub request_log: chat::RequestLog,
     /// How documents in chat requests are read (`--chat-documents`).
@@ -220,6 +223,7 @@ impl App {
             pairing_key: random_token(),
             stats: stats::Hub::new(stats::Source::System),
             station: Default::default(),
+            networks: Default::default(),
             request_log: Default::default(),
             documents: Default::default(),
             journal_days: 30,

@@ -34,6 +34,7 @@
   "The result file is gone from the station": "工作站上的结果文件已不存在",
   "The run is still active, cancel it first": "任务仍在进行，请先取消",
   "The run was interrupted by a Verso Station restart": "任务因 Verso Station 重新启动而中断",
+  "The station cannot listen on {address}: another program may be using it.": "工作站无法在 {address} 上监听：可能有其他程序占用了它。",
   "The station does not let the tool use a program it needs": "工作站不允许该工具使用它所需的程序",
   "The station's disk filled up during the run": "任务运行期间工作站的磁盘已满",
   "The station's disk is nearly full: free some space on it": "工作站的磁盘几乎已满，请释放一些空间",

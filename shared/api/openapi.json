@@ -128,17 +128,29 @@
       ],
       "delete": {
         "operationId": "revokeDevice",
-        "summary": "Revoke a device token",
+        "summary": "Revoke a device token, with those of the devices it added",
+        "description": "All of them or none: 403 `permission_denied` when one of them has a permission the caller lacks.",
         "tags": [
           "admin"
         ],
+        "parameters": [
+          {
+            "name": "keep_added",
+            "in": "query",
+            "description": "Leave the devices it added. Local administrator token only",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        ],
         "responses": {
           "200": {
-            "description": "The revoked device; its transfers in progress are broken off and its unfinished runs and pipelines are cancelled",
+            "description": "The revoked devices; their transfers in progress are broken off and their unfinished runs and pipelines are cancelled",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Device"
+                  "$ref": "#/components/schemas/RevokedDevice"
                 }
               }
             }
@@ -1366,6 +1378,71 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/UpdatePolicy"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/networks": {
+      "get": {
+        "operationId": "listNetworks",
+        "summary": "The networks of the station and whether each is open",
+        "description": "Local administrator token only; a device gets 403 `permission_denied`. The network driver is asked now, and the texts come in the language of `Accept-Language`; without a driver the list is empty.",
+        "tags": [
+          "admin"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetworkList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/networks/{id}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Id"
+        }
+      ],
+      "patch": {
+        "operationId": "updateNetwork",
+        "summary": "Open or close one network",
+        "description": "Local administrator token only; a device gets 403 `permission_denied`. Every network is closed by default; turning one off closes its addresses and their connections at once, while the jobs already running go on. The choice is kept over a restart. The addresses that come from the station's own settings (`by_settings`) stay open. 404 `not_found` for an unknown network, 503 `networks_unavailable` without a driver, 502 `station_driver_failed` when the driver fails.",
+        "tags": [
+          "admin"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateNetwork"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The network after the change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Network"
                 }
               }
             }
@@ -4263,6 +4340,13 @@
               "null"
             ],
             "description": "Accurate to a minute."
+          },
+          "added_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The device that added this one, itself or with its pairing code; revoking it revokes this one too. Absent when\nit was added with a token of the station, when that is not known, and once the other device is gone."
           }
         },
         "required": [
@@ -4314,6 +4398,67 @@
         ],
         "description": "A role a new device can be given, put into words for the person who chooses."
       },
+      "RevokedDevice": {
+        "type": "object",
+        "properties": {
+          "device_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "See `permissions::Permission`."
+          },
+          "role": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Role"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The role whose permissions these are exactly; absent for a set of its own."
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "last_used_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Accurate to a minute."
+          },
+          "added_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The device that added this one, itself or with its pairing code; revoking it revokes this one too. Absent when\nit was added with a token of the station, when that is not known, and once the other device is gone."
+          },
+          "also_revoked": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Device"
+            },
+            "description": "The devices it had added, and those they had added in turn: revoked with it.",
+            "default": []
+          }
+        },
+        "required": [
+          "device_id",
+          "name",
+          "permissions",
+          "created_at"
+        ],
+        "description": "`DELETE /api/v1/admin/devices/{device_id}`: the device and those that went with it."
+      },
       "Me": {
         "type": "object",
         "properties": {
@@ -4340,12 +4485,53 @@
               "type": "string"
             },
             "description": "How devices reach the server now (`HttpsAccess::urls`), so that a paired device learns an address added\nafter its pairing. A client only adds them to its own list: the pinned key keeps a wrong address harmless."
+          },
+          "networks": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ReachedBy"
+            },
+            "description": "Private networks turned on at the station. An entry stays while the network is on, also when it is down for a\nwhile, and then its addresses may be empty; a client forgets the addresses it learned from a network that is\nnot in the list any more. Absent — an older server: nothing is known and nothing is forgotten."
           }
         },
         "required": [
           "permissions"
         ],
         "description": "`GET /api/v1/me`: who the token belongs to and what it may do, so a client hides the rest."
+      },
+      "ReachedBy": {
+        "type": "object",
+        "properties": {
+          "network_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "addresses": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Addresses learned from the station; empty while the network is down for a while."
+          },
+          "hint": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the device needs, in the client's language; clients show it when no address answers."
+          }
+        },
+        "required": [
+          "network_id",
+          "title",
+          "addresses"
+        ],
+        "description": "A private network a device may reach the station through, an entry of `networks` of `Me`."
       },
       "CreateDevice": {
         "type": "object",
@@ -4788,6 +4974,112 @@
         ],
         "description": "`GET`/`PATCH /api/v1/admin/updates`: how the server keeps engines up to date. Only the station's local\nadministrator changes it."
       },
+      "NetworkList": {
+        "type": "object",
+        "properties": {
+          "networks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Network"
+            }
+          }
+        },
+        "required": [
+          "networks"
+        ]
+      },
+      "Network": {
+        "type": "object",
+        "properties": {
+          "network_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "The owner of the station turned this network on for clients."
+          },
+          "state": {
+            "$ref": "#/components/schemas/NetworkState"
+          },
+          "detail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What is wrong, or what needs attention soon; absent while all is well."
+          },
+          "urls": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The addresses devices are given now; empty while the network is off or not up."
+          },
+          "by_settings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Addresses of the server's settings (`--listen-https`) that take connections through this network whatever\n`enabled` says."
+          }
+        },
+        "required": [
+          "network_id",
+          "title",
+          "enabled",
+          "state",
+          "urls",
+          "by_settings"
+        ],
+        "description": "`GET /api/v1/admin/networks`: one private network of the station, the texts already in the client's language."
+      },
+      "NetworkState": {
+        "oneOf": [
+          {
+            "type": "string",
+            "enum": [
+              "unknown"
+            ]
+          },
+          {
+            "type": "string",
+            "const": "up",
+            "description": "This computer is in the network."
+          },
+          {
+            "type": "string",
+            "const": "down",
+            "description": "Installed, but turned off, starting or not answering."
+          },
+          {
+            "type": "string",
+            "const": "signed_out",
+            "description": "It needs a sign-in or an approval before it joins."
+          },
+          {
+            "type": "string",
+            "const": "missing",
+            "description": "Not installed on the station."
+          }
+        ],
+        "description": "How a private network of the station is doing, whichever program carries it."
+      },
+      "UpdateNetwork": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "description": "`PATCH /api/v1/admin/networks/{network_id}`: the switch of one network for the clients of the station."
+      },
       "EngineTemplateList": {
         "type": "object",
         "properties": {
@@ -4952,6 +5244,13 @@
               "null"
             ],
             "description": "Accurate to a minute."
+          },
+          "added_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The device that added this one, itself or with its pairing code; revoking it revokes this one too. Absent when\nit was added with a token of the station, when that is not known, and once the other device is gone."
           },
           "token": {
             "type": "string",

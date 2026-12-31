@@ -460,6 +460,81 @@ enum DeckCheck {
         precondition(app.state == nil && app.switching == nil && app.afterSwitch == nil && app.busy == nil && !app.stationUpdating)
         precondition(!shown(app.menu).contains("Alpha"), "the engines of the former station are still in the menu")
         precondition(!app.askStation("?", "a"), "a question about the former station")
+        // Private networks of the station: an address one of them gave goes with it when it is turned off, and only that one
+        func net(_ id: String, _ addresses: [String], hint: String? = nil) -> VersoMe.Network {
+            VersoMe.Network(network_id: id, title: id, addresses: addresses, hint: hint)
+        }
+        func text(_ value: Any?) -> String {
+            String(decoding: (try? JSONSerialization.data(withJSONObject: [value ?? NSNull()], options: [.sortedKeys])) ?? Data(),
+                   as: UTF8.self)
+        }
+        let here = "http://127.0.0.1:1", tail = "http://10.0.0.9:8443"
+        let elsewhere = "http://10.1.0.2:8443", typed = "http://192.0.2.5:8443"
+        let settings: [String: Any] = ["url": here, "more_urls": [tail, elsewhere, typed], "fingerprint": "sha256:k",
+                                       "token_file": token.path, "kept_key": 7,
+                                       "networks": [["network_id": "tail", "title": "tail", "addresses": [tail]],
+                                                    ["network_id": "vpn", "title": "vpn", "addresses": [elsewhere]],
+                                                    ["network_id": "off", "title": "off", "addresses": [here]]]]
+        // An older station tells nothing of the networks: it learns addresses and forgets nothing
+        let quiet = VersoProfile.learned(settings, ["http://192.0.2.6:8443"], networks: nil)!
+        precondition(quiet["more_urls"] as? [String] == [tail, elsewhere, typed, "http://192.0.2.6:8443"], text(quiet["more_urls"]))
+        precondition(text(quiet["networks"]) == text(settings["networks"]), text(quiet["networks"]))
+        // A network on but down for a while keeps what it gave: with the typed one, and beside `url`
+        let turned = VersoProfile.learned(settings, [], networks: [net("tail", [tail], hint: "Turn on Tailscale"), net("vpn", [])])!
+        precondition(turned["more_urls"] as? [String] == [tail, elsewhere, typed], text(turned["more_urls"]))
+        precondition(text(turned["networks"]) == text([["network_id": "tail", "title": "tail", "addresses": [tail]],
+                                                      ["network_id": "vpn", "title": "vpn", "addresses": [elsewhere]]]),
+                     text(turned["networks"]))
+        precondition(!text(turned["networks"]).contains("hint"), "a hint is in the language of whoever asked")
+        precondition(turned["kept_key"] as? Int == 7 && turned["token_file"] as? String == token.path
+                     && turned["fingerprint"] as? String == "sha256:k", "the keys of the CLI stay as they are")
+        // A network the answer does not name at all is off: the address it gave goes, the typed one stays
+        let dropped = VersoProfile.learned(settings, [], networks: [net("tail", [tail])])!
+        precondition(dropped["more_urls"] as? [String] == [tail, typed], text(dropped["more_urls"]))
+        precondition(text(dropped["networks"]) == text([["network_id": "tail", "title": "tail", "addresses": [tail]]]),
+                     text(dropped["networks"]))
+        // An address no network claimed is the user's own; one the station still gives stays; `url` names the profile
+        let mine = VersoProfile.learned(settings, [elsewhere, typed], networks: [net("tail", [tail])])!
+        precondition(mine["more_urls"] as? [String] == [tail, elsewhere, typed], text(mine["more_urls"]))
+        let first: [String: Any] = ["url": here, "more_urls": [here],
+                                   "networks": [["network_id": "off", "title": "Off", "addresses": [here]]]]
+        precondition(VersoProfile.learned(first, [], networks: [net("tail", [tail])])?["more_urls"] as? [String] == [here])
+        // An answer that adds one address and drops another: both at once, in one profile
+        let swapped = VersoProfile.learned(settings, ["http://192.0.2.7:8443"],
+                                           networks: [net("tail", [tail]), net("off", [here])])!
+        precondition(swapped["more_urls"] as? [String] == [tail, typed, "http://192.0.2.7:8443"], text(swapped["more_urls"]))
+        // Each entry begins from the one saved: the hint of the CLI and a key Deck does not know survive
+        var hinted = settings
+        hinted["networks"] = [["network_id": "tail", "title": "tail", "addresses": [tail],
+                               "hint": "Turn on Tailscale", "kept_key": 1]]
+        precondition(VersoProfile.learned(hinted, [], networks: [net("tail", [tail], hint: "En français")]) == nil,
+                     "an answer that says nothing new leaves the entry alone, hint and all")
+        let keptHint = VersoProfile.learned(hinted, [], networks: [net("tail", [tail]), net("off", [here])])!
+        precondition(text(keptHint["networks"]) == text([["network_id": "tail", "title": "tail", "addresses": [tail],
+                                                          "hint": "Turn on Tailscale", "kept_key": 1],
+                                                         ["network_id": "off", "title": "off", "addresses": [here]]]),
+                     text(keptHint["networks"]))
+        // Nothing new in the answer: the file the CLI shares is left alone
+        precondition(VersoProfile.learned(settings, [], networks: [net("tail", [tail]), net("vpn", [elsewhere]),
+                                                                   net("off", [here])]) == nil)
+        // The hints of the last answer, by profile, and what is shown when no address answers
+        VersoProfile.remember([net("tail", [], hint: "Turn on Tailscale here")], for: "b")
+        precondition(VersoProfile.unreachable("no answer", for: "b") == "no answer\nTurn on Tailscale here")
+        VersoProfile.remember([], for: "b")
+        precondition(VersoProfile.unreachable("no answer", for: "b") == "no answer" && VersoProfile.hints(for: "b").isEmpty)
+        VersoProfile.remember([net("tail", [])], for: "b")
+        precondition(VersoProfile.hints(for: "b").isEmpty, "a network without a hint says nothing")
+        VersoProfile.remember(nil, for: "b")
+        precondition(VersoProfile.hints(for: "b").isEmpty, "an answer without the field leaves them")
+        // The shared file: written only when something changed
+        let settingsBefore = try String(contentsOf: config, encoding: .utf8)
+        let taught = VersoProfile.learn(["http://127.0.0.1:9"], networks: nil, for: "b")
+        precondition(taught.added == ["http://127.0.0.1:9"] && taught.forgotten.isEmpty, text(taught.added))
+        let settingsAfter = try String(contentsOf: config, encoding: .utf8)
+        precondition(settingsAfter != settingsBefore && settingsAfter.contains("127.0.0.1:9"), settingsAfter)
+        precondition(VersoProfile.learn(["http://127.0.0.1:9"], networks: nil, for: "b").added.isEmpty)
+        let unchanged = try String(contentsOf: config, encoding: .utf8)
+        precondition(unchanged == settingsAfter, "an unchanged profile is not written")
         // (the texts are not in this program: L gives their keys, without the arguments)
         // The top of the menu: what waits for the user, the last failure, the station, its tasks, the chat model
         func runs(_ json: String) throws -> [VersoRun] { try JSONDecoder().decode([VersoRun].self, from: Data(json.utf8)) }

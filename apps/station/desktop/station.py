@@ -33,7 +33,7 @@ METRICS = (("VRAM", "vram", "vram_total", "gb"), ("RAM", "ram", "ram_total", "gb
            ("CPU", "cpu", None, "pct"), ("GPU load", "gpu_busy", None, "pct"),
            ("GPU power", "gpu_w", None, "watt"), ("Power", "watts", None, "watt"))
 # the parts of the Settings page
-SECTIONS = ("General", "Monitoring", "Engines")
+SECTIONS = ("General", "Network", "Monitoring", "Engines")
 START_WAIT = 20.0    # seconds the server is given to answer after a start from this window
 SAVE_WAIT = 700      # milliseconds without another change before a setting is sent
 ACTIVE = "/runs?status=queued,running,cancelling&limit=200"   # and the ones not over, however old
@@ -613,6 +613,12 @@ class Station:
                         got["updates"] = json.load(r)
                 except Exception:
                     pass                             # no answer: the last one is kept
+            if view == "settings" and self.section == "Network":   # every read runs a program on the station
+                try:
+                    with h["verso_open"]("/admin/networks", admin=True, timeout=4) as r:
+                        got["networks"] = json.load(r)
+                except Exception:
+                    got["networks_error"] = True   # an older server or no driver: the page says so
             if view in ("settings", "storage"):   # the history of this machine, admin read
                 try:
                     with h["verso_open"]("/admin/history", admin=True, timeout=4) as r:
@@ -639,7 +645,7 @@ class Station:
         changed = held is not None and held is not self.tasks.held
         self.tasks.held = None if self.read_again else held     # begun before a change: not to be kept
         for key in ("history", "updates", "engine_templates", "requests", "perf", "switches", "llm", "trend", "actions_log",
-                    "installed", "journals_for", "journals_at", "journals_failed", "pipelines", "ready"):
+                    "installed", "journals_for", "journals_at", "journals_failed", "pipelines", "ready", "networks"):
             # a page that was not read, or that did not answer, keeps what it already showed
             if got.get(key) is None:
                 if key in self.data:
@@ -774,7 +780,7 @@ class Station:
             # the scheme and the language, and the history the retention controls show — but not its
             # timestamps, so a poll that brought nothing new never rebuilds the rows under the hand
             parts += [self.section, self.theme, self.language, self.policy("history"),
-                      self.policy("updates")]
+                      self.policy("updates"), stable(d.get("networks")), d.get("networks_error")]
         return json.dumps(parts, sort_keys=True, default=str)
 
     def render(self):
@@ -1126,6 +1132,9 @@ class Station:
             self.look_settings(page)
             limits.preview_settings(self, page)
             self.key_settings(page)
+        elif self.section == "Network":
+            import network
+            network.settings(self, page)
         elif self.section == "Monitoring":
             limits.threshold_settings(self, page)
             insights.settings(self, page)           # the journals of this machine
@@ -1136,6 +1145,8 @@ class Station:
         """The part of the Settings page on screen, kept for this session only."""
         self.section = name
         self.render()
+        if name == "Network":     # a read of them runs a program: not held over to the next poll
+            self.read_soon()
 
     def segments(self, choices, current, label, choose, equal=True, across=False):
         """One choice of a few: the parts of Settings, the spans of the charts; the colour scheme goes

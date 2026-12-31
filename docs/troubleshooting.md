@@ -41,7 +41,7 @@ The station stops when you sign out? Run `loginctl enable-linger` once.
 | What you see | What to do |
 |---|---|
 | No address answers | Is the station on, and [open to the network](quickstart.md#home-network)? By default only the station itself can reach it. Then check its firewall, and that both devices are in the same network; guest Wi-Fi often separates devices |
-| It works at home but not elsewhere | Add the station's address in Tailscale or another private network, see [Home network](quickstart.md#home-network) |
+| It works at home but not elsewhere | On the station, run `verso station network` and turn a private network on, see [Away from home](quickstart.md#away-from-home); then check that Tailscale is installed and signed in on the device |
 | The address of the station changed | Correct `VERSO_LISTEN_HTTPS` and restart the station. While one of the old addresses still works, `verso profile refresh NAME` saves the new ones. If none works, pair again. To avoid that, give the station a fixed address in your router |
 | A name such as `studio.local` works only sometimes | The name may lead to an IPv6 address on which the station does not listen. Set `VERSO_LISTEN_HTTPS=[::]:8443` and restart the station: it then takes both kinds |
 | Another key, or the certificate does not match | The station was reinstalled, its data directory is new, or something else answers at this address. Find out which, then pair again |

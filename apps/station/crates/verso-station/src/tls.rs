@@ -23,6 +23,7 @@ use rustls::pki_types::{CertificateDer, PrivateKeyDer};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::mpsc;
+use tokio::task::JoinSet;
 use tokio_rustls::TlsAcceptor;
 use tokio_rustls::server::TlsStream;
 use tower::ServiceExt;
@@ -99,18 +100,33 @@ impl Listener {
     }
 }
 
+/// Hands out connections until the receiver is dropped: then it ends at once, so the address is free again without a
+/// new client having to arrive. The handshakes in progress are kept in a set of this task, so they end with it rather
+/// than going on for `HANDSHAKE_TIME`.
 async fn accept(listener: TcpListener, acceptor: TlsAcceptor, tx: mpsc::Sender<(Stream, SocketAddr)>) {
     let open = Arc::new(Mutex::new(Open::default()));
     let mut told: Option<std::time::Instant> = None;
-    while !tx.is_closed() {
-        let (socket, peer) = match listener.accept().await {
-            Ok(connection) => connection,
-            Err(e) => {
-                // For example, too many open files: wait for some to close.
-                eprintln!("cannot accept a connection: {e}");
-                tokio::time::sleep(Duration::from_secs(1)).await;
-                continue;
-            }
+    let mut handshakes: JoinSet<()> = JoinSet::new();
+    loop {
+        let (socket, peer) = tokio::select! {
+            // The receiver is gone: the port is given back now, and dropping the set aborts the handshakes.
+            _ = tx.closed() => break,
+            // A handshake is done: reap it, so that the set does not grow with the connections.
+            Some(_done) = handshakes.join_next(), if !handshakes.is_empty() => continue,
+            // `TcpListener::accept` is cancel safe, so no connection is lost when another branch wins.
+            connection = listener.accept() => match connection {
+                Ok(connection) => connection,
+                Err(e) => {
+                    // For example, too many open files: wait for some to close, but not past the end of the address.
+                    eprintln!("cannot accept a connection: {e}");
+                    tokio::select! {
+                        // Some have closed in the meantime: try again.
+                        _ = tokio::time::sleep(Duration::from_secs(1)) => continue,
+                        // The receiver is gone while waiting: the address ends now, and the set takes the handshakes.
+                        _ = tx.closed() => break,
+                    }
+                }
+            },
         };
         let Some(slot) = Slot::take(&open, peer.ip()) else {
             // Not for each one: a stranger would fill the log.
@@ -121,7 +137,8 @@ async fn accept(listener: TcpListener, acceptor: TlsAcceptor, tx: mpsc::Sender<(
             continue;
         };
         let (acceptor, tx) = (acceptor.clone(), tx.clone());
-        tokio::spawn(async move {
+        // Held here: an aborted handshake drops its slot and its socket instead of keeping the address open.
+        handshakes.spawn(async move {
             if let Ok(Ok(inner)) = tokio::time::timeout(HANDSHAKE_TIME, acceptor.accept(socket)).await {
                 let _ = tx.send((Stream { inner, _slot: slot }, peer)).await;
             }
@@ -215,7 +232,10 @@ impl AsyncWrite for Stream {
 }
 
 /// `axum::serve` with a limit on the wait for a request: it sets none, so a silent connection would stay for good.
+/// The connections are in a set owned by this future and not spawned detached: when it is dropped, the set is dropped
+/// with it and every connection is aborted, so nothing outlives the address it was served on.
 pub async fn serve<L: axum::serve::Listener<Addr = SocketAddr>>(mut listener: L, router: axum::Router, idle: Duration) {
+    let mut connections: JoinSet<()> = JoinSet::new();
     loop {
         let (stream, peer) = listener.accept().await;
         let service = router.clone().map_request(move |mut request: hyper::Request<hyper::body::Incoming>| {
@@ -226,8 +246,10 @@ pub async fn serve<L: axum::serve::Listener<Addr = SocketAddr>>(mut listener: L,
             .timer(TokioTimer::new())
             .header_read_timeout(idle)
             .serve_connection(TokioIo::new(stream), TowerToHyperService::new(service));
-        // An error is the client's: it left, was silent or sent something that is not HTTP.
-        tokio::spawn(async move { drop(connection.await) });
+        // An error is the client's: it left, was silent or sent something that is not HTTP. The done ones are reaped
+        // here, so the set stays small and a finished or panicked connection neither stops the loop nor is waited for.
+        while connections.try_join_next().is_some() {}
+        connections.spawn(async move { drop(connection.await) });
     }
 }
 
@@ -255,11 +277,12 @@ pub struct Peer(pub SocketAddr);
 mod tests {
     use rustls::pki_types::ServerName;
     use rustls::{ClientConfig, NamedGroup, RootCertStore};
+    use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
     use super::*;
 
-    /// The key exchange group chosen with a client that supports all groups or only the classical ones.
-    async fn group(post_quantum: bool) -> NamedGroup {
+    /// A server identity and the roots a client needs to trust it, in a temporary directory kept by the first value.
+    fn test_identity() -> (tempfile::TempDir, Identity, RootCertStore) {
         let dir = tempfile::tempdir().unwrap();
         let key = rcgen::KeyPair::generate().unwrap();
         let cert = rcgen::CertificateParams::new(vec!["localhost".into()]).unwrap().self_signed(&key).unwrap();
@@ -267,22 +290,65 @@ mod tests {
         std::fs::write(&cert_file, cert.pem()).unwrap();
         std::fs::write(&key_file, key.serialize_pem()).unwrap();
         let identity = Identity::load(&cert_file, &key_file).unwrap();
-        let mut listener = Listener::bind("127.0.0.1:0".parse().unwrap(), &identity).await.unwrap();
+        let mut roots = RootCertStore::empty();
+        roots.add(cert.der().clone()).unwrap();
+        (dir, identity, roots)
+    }
 
+    /// The client configuration for `test_identity`, with or without the post quantum group.
+    fn trusting(roots: RootCertStore, post_quantum: bool) -> Arc<ClientConfig> {
         let mut provider = rustls::crypto::aws_lc_rs::default_provider();
         if !post_quantum {
             provider.kx_groups.retain(|g| g.name() != NamedGroup::X25519MLKEM768);
         }
-        let mut roots = RootCertStore::empty();
-        roots.add(cert.der().clone()).unwrap();
-        let config = ClientConfig::builder_with_provider(Arc::new(provider))
-            .with_safe_default_protocol_versions()
-            .unwrap()
-            .with_root_certificates(roots)
-            .with_no_client_auth();
+        Arc::new(
+            ClientConfig::builder_with_provider(Arc::new(provider))
+                .with_safe_default_protocol_versions()
+                .unwrap()
+                .with_root_certificates(roots)
+                .with_no_client_auth(),
+        )
+    }
+
+    /// The answer to `request`, read until `until` has arrived: what follows is none of our business, and the server
+    /// may end the connection with a close notify or without one. Nothing read by then and an answer that never comes
+    /// are both the caller's to notice.
+    async fn ask<L>(socket: &mut L, request: &str, until: &str) -> String
+    where
+        L: AsyncRead + AsyncWrite + Unpin,
+    {
+        socket.write_all(request.as_bytes()).await.unwrap();
+        let read = async {
+            let mut got = Vec::new();
+            let mut chunk = [0; 512];
+            while !String::from_utf8_lossy(&got).ends_with(until) {
+                match socket.read(&mut chunk).await {
+                    // The end of the connection, closed by us or dropped by the server: enough of the answer.
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => got.extend_from_slice(&chunk[..n]),
+                }
+            }
+            String::from_utf8_lossy(&got).into_owned()
+        };
+        tokio::time::timeout(Duration::from_secs(5), read)
+            .await
+            .unwrap_or_else(|_| panic!("the server does not answer within five seconds"))
+    }
+
+    /// A client connected to a test server at `address`, trusting its certificate.
+    async fn connect(address: SocketAddr, config: Arc<ClientConfig>) -> tokio_rustls::client::TlsStream<TcpStream> {
+        let socket = TcpStream::connect(address).await.unwrap();
+        let name = ServerName::try_from("localhost").unwrap();
+        tokio_rustls::TlsConnector::from(config).connect(name, socket).await.unwrap()
+    }
+
+    /// The key exchange group chosen with a client that supports all groups or only the classical ones.
+    async fn group(post_quantum: bool) -> NamedGroup {
+        let (_dir, identity, roots) = test_identity();
+        let mut listener = Listener::bind("127.0.0.1:0".parse().unwrap(), &identity).await.unwrap();
         let socket = TcpStream::connect(listener.address).await.unwrap();
         let name = ServerName::try_from("localhost").unwrap();
-        let client = tokio_rustls::TlsConnector::from(Arc::new(config)).connect(name, socket);
+        let client = tokio_rustls::TlsConnector::from(trusting(roots, post_quantum)).connect(name, socket);
         let (client, _server) = tokio::join!(client, axum::serve::Listener::accept(&mut listener));
         client.unwrap().get_ref().1.negotiated_key_exchange_group().unwrap().name()
     }
@@ -336,5 +402,102 @@ mod tests {
         assert_eq!(answer("").await, "");
         assert!(!answer("GET /slow HTTP/1.1\r\nhost: x\r\n").await.contains("done"));
         assert!(answer("GET /slow HTTP/1.1\r\nhost: x\r\n\r\n").await.ends_with("done"));
+    }
+
+    /// Waits for one more report from the handler, so that the test fails instead of hanging or passing by luck.
+    async fn wait_at_the_handler(asked: &mut mpsc::Receiver<()>, what: &str) {
+        tokio::time::timeout(Duration::from_secs(5), asked.recv())
+            .await
+            .unwrap_or_else(|_| panic!("no more request reached the handler: {what}"))
+            .expect("the handler is gone");
+    }
+
+    /// Aborting the task that runs `serve` must close the address for good: its connections end, and the port can be
+    /// taken again without any client having to connect.
+    #[tokio::test]
+    async fn dropping_serve_ends_its_connections_and_frees_the_address() {
+        use axum::routing::get;
+        use tokio::sync::mpsc;
+        let (_dir, identity, roots) = test_identity();
+        let config = trusting(roots, true);
+        let listener = Listener::bind("127.0.0.1:0".parse().unwrap(), &identity).await.unwrap();
+        let address = listener.address;
+        // Every call of the handler reports itself here, one value per connection it serves.
+        let (asked, mut at_the_handler) = mpsc::channel(4);
+        let router = axum::Router::new().route(
+            "/slow",
+            get(move || {
+                let asked = asked.clone();
+                async move {
+                    let _ = asked.send(()).await;
+                    tokio::time::sleep(Duration::from_secs(60)).await;
+                    "done"
+                }
+            }),
+        );
+        let serving = tokio::spawn(serve(listener, router, IDLE));
+        let request = b"GET /slow HTTP/1.1\r\nhost: x\r\n\r\n".as_slice();
+        let mut at_work = connect(address, config.clone()).await;
+        at_work.write_all(request).await.unwrap();
+        // The request is in the handler, so the connection is really held by `serve` now.
+        wait_at_the_handler(&mut at_the_handler, "the request of the connection at work").await;
+        // One that connects and says nothing: its handshake cannot end before HANDSHAKE_TIME.
+        let mut quiet = TcpStream::connect(address).await.unwrap();
+        // A full connection after it: only when its request is in the handler has the silent one certainly been
+        // accepted, since the connections of one address are served in order.
+        let mut next = connect(address, config.clone()).await;
+        next.write_all(request).await.unwrap();
+        wait_at_the_handler(&mut at_the_handler, "the request after the silent connection").await;
+        serving.abort();
+        let mut got = Vec::new();
+        // Ok or an error: the server aborts the connection without a close notify, so either way it has ended.
+        let _ = tokio::time::timeout(Duration::from_secs(2), at_work.read_to_end(&mut got)).await;
+        assert!(!String::from_utf8_lossy(&got).contains("done"));
+        // The silent one ends as well, and much sooner than its handshake would time out.
+        let mut byte = [0; 1];
+        match tokio::time::timeout(Duration::from_secs(2), quiet.read(&mut byte))
+            .await
+            .expect("a connection in a handshake stays open")
+        {
+            Ok(0) | Err(_) => {}
+            other => panic!("a connection in a handshake is still served: {other:?}"),
+        }
+        // The port is free again without a client having connected, though the accept task may still be ending.
+        tokio::time::timeout(Duration::from_secs(2), async {
+            loop {
+                if let Ok(binding) = TcpListener::bind(address).await {
+                    break binding;
+                }
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        })
+        .await
+        .expect("the address is still bound");
+    }
+
+    /// Another address served by the same router goes on when one of them is closed.
+    #[tokio::test]
+    async fn another_address_of_the_same_router_goes_on_when_one_closes() {
+        use axum::routing::get;
+        let (_dir, identity, roots) = test_identity();
+        let config = trusting(roots, true);
+        let router = axum::Router::new().route("/fast", get(|| async { "done" }));
+        let closing = Listener::bind("127.0.0.1:0".parse().unwrap(), &identity).await.unwrap();
+        let going = Listener::bind("127.0.0.1:0".parse().unwrap(), &identity).await.unwrap();
+        let (closing_address, going_address) = (closing.address, going.address);
+        let closing_task = tokio::spawn(serve(closing, router.clone(), IDLE));
+        let going_task = tokio::spawn(serve(going, router, IDLE));
+        let request = "GET /fast HTTP/1.1\r\nhost: x\r\n\r\n";
+
+        let mut closing_client = connect(closing_address, config.clone()).await;
+        let mut going_client = connect(going_address, config.clone()).await;
+        assert!(ask(&mut closing_client, request, "done").await.contains("done"));
+        closing_task.abort();
+        // The connection that is dropped without a close notify is not waited for: the other answer at once.
+        assert!(ask(&mut going_client, request, "done").await.contains("done"));
+        // and a new connection to the address that goes on
+        let mut another = connect(going_address, config).await;
+        assert!(ask(&mut another, request, "done").await.contains("done"));
+        going_task.abort();
     }
 }

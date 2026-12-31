@@ -89,6 +89,11 @@ struct Args {
     /// It runs outside the sandbox. Without it clients see the engines but cannot control them
     #[arg(long, env = "VERSO_STATION_DRIVER", value_name = "PROGRAM")]
     station_driver: Option<PathBuf>,
+    /// Program that tells which private networks, such as Tailscale, this computer is in (docs/tools.md, networks).
+    /// By default verso-station-driver beside this program, if there is one. A network takes connections only after
+    /// the administrator turns it on
+    #[arg(long, env = "VERSO_NETWORK_DRIVER", value_name = "PROGRAM")]
+    network_driver: Option<PathBuf>,
     /// Directory with this station's ready pipelines, JSON files that clients start by their form (docs/tools.md,
     /// pipelines). Repeatable
     #[arg(long, env = "VERSO_PIPELINES", value_name = "DIR", value_delimiter = ',')]
@@ -194,6 +199,8 @@ async fn serve(program: restart::Watch) -> Result<ExitCode> {
     };
     let access = identity.as_ref().map(|identity| https_access(&args, identity));
     let engines = engines(&args)?;
+    // The program beside this one is looked for once: a package update may leave `current_exe` naming the new version.
+    let network_driver = network_driver(&args)?;
     let mut app = App::open(&data, token, admin_token, access, isolation, args.disk_reserve << 20, engines).await?;
     {
         let state = Arc::get_mut(&mut app).expect("the state is not shared yet");
@@ -212,6 +219,12 @@ async fn serve(program: restart::Watch) -> Result<ExitCode> {
         state.engine_turn = std::time::Duration::from_secs(args.engine_turn_minutes * 60);
         state.restart = program;
         state.upgrade = verso_station::upgrade::Upgrade::sockets(args.upgrade_sockets);
+        if let Some(program) = &network_driver {
+            let driver = std::sync::Arc::new(verso_station::station::Command(program.clone()))
+                as std::sync::Arc<dyn verso_station::station::Driver>;
+            state.networks =
+                verso_station::networks::Networks::new(driver, identity.clone(), args.listen_https.clone());
+        }
     }
     let listener = tokio::net::TcpListener::bind(args.listen)
         .await
@@ -229,6 +242,8 @@ async fn serve(program: restart::Watch) -> Result<ExitCode> {
     let mut janitor = tokio::spawn(janitor(app.clone()));
     // checks and installs engine updates by the administrator's policy; nothing without a station driver
     tokio::spawn(verso_station::updates::run(app.clone()));
+    // nothing is opened here until the administrator turns a private network on
+    tokio::spawn(verso_station::networks::run(app.clone()));
     if args.update_check == Switch::On {
         tokio::spawn(verso_station::releases::run(app.clone(), args.update_url));
     }
@@ -401,6 +416,19 @@ fn engines(args: &Args) -> Result<Engines> {
         None => None,
     };
     Ok(Engines { chat, comfyui, station })
+}
+
+/// `--network-driver`: the program given, else `verso-station-driver` beside this one, when that file is there.
+fn network_driver(args: &Args) -> Result<Option<PathBuf>> {
+    if let Some(path) = &args.network_driver {
+        let path = std::path::absolute(path)?;
+        anyhow::ensure!(path.is_file(), "--network-driver: no such program {}", path.display());
+        return Ok(Some(path));
+    }
+    let Ok(program) = std::env::current_exe() else { return Ok(None) };
+    let Some(dir) = program.parent() else { return Ok(None) };
+    let path = dir.join("verso-station-driver");
+    Ok(path.is_file().then_some(path))
 }
 
 /// What is switched on, for the journal of the service.

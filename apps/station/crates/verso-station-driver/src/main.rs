@@ -8,6 +8,7 @@
 //!   verso-station-driver engine-templates | engine-add TEMPLATE VALUES-JSON | engine-remove ENGINE
 //!   verso-station-driver strata ready | up | preset | presets | speed | update-check | update
 //!                        commands of an engine that is Strata
+//!   verso-station-driver networks   the private networks of this machine (Tailscale), as JSON; reads only
 //!   verso-station-driver comfyui update-check FOLDER | update FOLDER PYTHON UNIT PORT [OPTION…]
 //!                        updates of a ComfyUI that lives in a folder
 //!   verso-station-driver check [FILE]   for the owner of the machine: every problem of the settings, nothing is run
@@ -17,6 +18,7 @@
 //! 0 done, 1 failure, 2 usage, 3 refused (the reason is the last line on stderr), 4 unknown engine, preset or action.
 
 mod comfyui;
+mod network;
 mod strata;
 mod templates;
 
@@ -1610,6 +1612,8 @@ fn main_with(args: Vec<String>) -> Result<String, Fail> {
     match args.as_slice() {
         ["check"] => return check(&config_path()),
         ["check", file] => return check(Path::new(file)),
+        // no settings are read for this one: it works on a station that has none yet
+        ["networks"] => return network::command(),
         ["strata", what] => return strata::command(what),
         ["comfyui", rest @ ..] => return comfyui::command(rest),
         _ => {}
@@ -1631,7 +1635,7 @@ fn main_with(args: Vec<String>) -> Result<String, Fail> {
     if !known {
         let usage = "usage: verso-station-driver status | load | start ENGINE [--preset P] | stop ENGINE | action ACTION \
                      | update-check ENGINE | update ENGINE [--yes] | engine-templates | engine-add TEMPLATE VALUES-JSON \
-                     | engine-remove ENGINE | strata COMMAND | comfyui COMMAND | check [FILE]";
+                     | engine-remove ENGINE | strata COMMAND | comfyui COMMAND | networks | check [FILE]";
         return Err(Fail(2, usage.into()));
     }
     let path = config_path();

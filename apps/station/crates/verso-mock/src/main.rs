@@ -93,6 +93,8 @@ async fn main() -> Result<()> {
     // `/me` tells clients this address and one more name of the same mock, as a station at home and in a tailnet.
     let port = args.listen.port();
     state.addresses = vec![format!("http://127.0.0.1:{port}"), format!("http://localhost:{port}")];
+    // The same simulated driver answers `networks` too, and nothing is bound: the mock has no second listener.
+    state.networks = verso_station::networks::Networks::simulated(station.clone());
     let mock = Arc::new(Mock::new(app.clone(), args.scenario, args.quiet, station));
     scenario::load(&app, &mock.frozen, &mock.station, args.scenario).await?;
 
@@ -102,6 +104,7 @@ async fn main() -> Result<()> {
     eprintln!("verso-mock on http://{}, token {TOKEN}, administrator token {ADMIN_TOKEN}", listener.local_addr()?);
     tokio::spawn(verso_station::perf_sampler(app.clone(), std::time::Duration::from_secs(5)));
     tokio::spawn(verso_station::updates::run(app.clone()));
+    tokio::spawn(verso_station::networks::run(app.clone()));
     let work = simulate::Simulated { frozen: mock.frozen.clone(), run_time: args.run_seconds };
     tokio::select! {
         r = axum::serve(listener, control::router(mock.clone())) => r?,

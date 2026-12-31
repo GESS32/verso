@@ -129,6 +129,21 @@ struct VersoMe: Decodable {
     let permissions: [String]
     /// How devices reach the station now: the profile learns the ones added after its pairing
     let addresses: [String]?
+    /// A private network the station is on (Tailscale and the like), and what to turn on here to reach it
+    struct Network: Decodable, Equatable {
+        let network_id: String
+        let title: String
+        /// Empty while the network is on but down for a while
+        let addresses: [String]
+        /// In the language the deck asked for
+        let hint: String?
+
+        init(network_id: String, title: String, addresses: [String], hint: String? = nil) {
+            self.network_id = network_id; self.title = title; self.addresses = addresses; self.hint = hint
+        }
+    }
+    /// The networks that are on now; nil — an older station, which knows nothing and must forget nothing
+    let networks: [Network]?
 }
 
 struct VersoRun: Decodable {
@@ -314,28 +329,86 @@ struct VersoProfile: Equatable {
                             token: token.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
-    /// Add the station's addresses (from `/me`) the profile does not have yet, as the CLI does; returns them.
-    /// The pinned key guards every address alike; a profile without one learns no https address.
-    @discardableResult
-    static func learn(_ addresses: [String], for name: String) -> [String] {
-        var config = loadConfig()
-        guard var profiles = config["profiles"] as? [String: Any], var p = profiles[name] as? [String: Any],
-              let url = p["url"] as? String else { return [] }
-        var known = [url] + (p["more_urls"] as? [String] ?? [])
+    private static func id(of network: [String: Any]) -> String { network["network_id"] as? String ?? "" }
+    private static func addresses(of network: [String: Any]) -> [String] { network["addresses"] as? [String] ?? [] }
+
+    /// What `/me` makes of a profile: the addresses added, those a network that is off now took with it, and the
+    /// networks as the station told them — each entry begins from the one saved, so the `hint` of the CLI and the
+    /// keys Deck does not know stay. nil — nothing
+    /// changed, so the file the CLI shares is left alone. Pure, so the rules can be checked.
+    static func learned(_ profile: [String: Any], _ addresses: [String], networks: [VersoMe.Network]?) -> [String: Any]? {
+        var p = profile
+        guard let url = p["url"] as? String else { return nil }
         let trim = { (s: String) in s.hasSuffix("/") ? String(s.dropLast()) : s }
-        var new: [String] = []
+        var more = p["more_urls"] as? [String] ?? []
+        var known = [url] + more
+        var changed = false
+        // The pinned key guards every address alike; a profile without one learns no https address
         for a in addresses where !known.map(trim).contains(trim(a)) && (p["fingerprint"] != nil || !a.hasPrefix("https://")) {
-            new.append(a)
             known.append(a)
+            changed = true
         }
-        guard !new.isEmpty else { return [] }
-        p["more_urls"] = Array(known.dropFirst())
-        profiles[name] = p
+        if changed { more = Array(known.dropFirst()); p["more_urls"] = more }
+        let saved = p["networks"] as? [[String: Any]] ?? []
+        // An older station says nothing of the networks: it knows nothing, and forgets nothing either
+        if let networks {
+            var claimed = Set(addresses.map(trim))
+            for n in networks { claimed.formUnion(n.addresses.map(trim)) }
+            var told: [[String: Any]] = []
+            for n in networks {
+                // from the entry the CLI has, so its `hint` and the keys Deck does not know are not erased
+                let before = saved.first { Self.id(of: $0) == n.network_id } ?? [:]
+                var entry = before
+                entry["network_id"] = n.network_id
+                entry["title"] = n.title
+                // on, but down for a while: what it gave before stays until the station says otherwise
+                entry["addresses"] = n.addresses.isEmpty ? Self.addresses(of: before) : n.addresses
+                told.append(entry)
+            }
+            let kept = Set(told.flatMap { Self.addresses(of: $0) }.map(trim))
+            // An address no network ever claimed may be one the user typed: only those the saved networks gave may go,
+            // and never `url`, which names the profile (`VersoProfile.station`).
+            let gone = Set(saved.flatMap { Self.addresses(of: $0) }.map(trim))
+                .subtracting(kept).subtracting(claimed).filter { $0 != trim(url) }
+            let rest = more.filter { !gone.contains(trim($0)) }
+            if rest != more { p["more_urls"] = rest; changed = true }
+            if !(told as NSArray).isEqual(to: saved) { p["networks"] = told; changed = true }
+        }
+        return changed ? p : nil
+    }
+
+    /// Learn `/me` into the profile of the CLI, which is shared with it, and write the file only when something
+    /// changed: the addresses added, and those a network turned off took with it.
+    @discardableResult
+    static func learn(_ addresses: [String], networks: [VersoMe.Network]?, for name: String) -> (added: [String], forgotten: [String]) {
+        var config = loadConfig()
+        guard var profiles = config["profiles"] as? [String: Any], let p = profiles[name] as? [String: Any],
+              let url = p["url"] as? String, let now = learned(p, addresses, networks: networks) else { return ([], []) }
+        let trim = { (s: String) in s.hasSuffix("/") ? String(s.dropLast()) : s }
+        let before = [url] + (p["more_urls"] as? [String] ?? [])
+        let after = [url] + (now["more_urls"] as? [String] ?? [])
+        let added = after.filter { !before.map(trim).contains(trim($0)) }
+        let forgotten = before.filter { $0 != url && !after.map(trim).contains(trim($0)) }
+        profiles[name] = now
         config["profiles"] = profiles
         guard let data = try? JSONSerialization.data(withJSONObject: config, options: [.prettyPrinted, .sortedKeys]),
-              (try? (data + Data("\n".utf8)).write(to: configURL, options: .atomic)) != nil else { return [] }
-        return new
+              (try? (data + Data("\n".utf8)).write(to: configURL, options: .atomic)) != nil else { return ([], []) }
+        return (added, forgotten)
     }
+
+    /// The hints of the private networks of the last answer that had them, by profile: they say what to turn on here.
+    /// An answer without the field leaves them; an empty list removes them.
+    static func remember(_ networks: [VersoMe.Network]?, for name: String) {
+        guard let networks else { return }
+        let hints = networks.compactMap { $0.hint?.isEmpty == false ? $0.hint : nil }
+        if hints.isEmpty { UserDefaults.standard.removeObject(forKey: "networkHints." + name) }
+        else { UserDefaults.standard.set(hints, forKey: "networkHints." + name) }
+    }
+
+    static func hints(for name: String) -> [String] { UserDefaults.standard.stringArray(forKey: "networkHints." + name) ?? [] }
+
+    /// Why no address answers, with what to do for each network under it — the station's own words, in its language.
+    static func unreachable(_ why: String, for name: String) -> String { hints(for: name).reduce(why) { $0 + "\n" + $1 } }
 
     /// Save a paired station as a CLI profile: the token in a file only the owner reads, next to the settings.
     static func save(name: String, link: PairingLink, token: String) throws {

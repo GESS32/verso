@@ -113,7 +113,8 @@ its token to anything that shows another one. So no certificate authority and no
 
 **Devices.** A device gets its token for a one-time code of eight characters that lives ten minutes; wrong codes are
 counted and locked. Each device has [its own permissions](cli.md#devices-and-permissions). They are read at every
-request, so a change works at once. A device can never give another more than it has itself. The two tokens in the
+request, so a change works at once. A device can never give another more than it has itself, and
+revoking it revokes the devices it added. The two tokens in the
 station's files work only on the station.
 
 **Tools.** A program of a tool runs as your user but in a sandbox of several layers:

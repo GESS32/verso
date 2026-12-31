@@ -83,6 +83,42 @@ as "$KIOSK" tools | jq -e '[.tools[].tool_id | startswith("mock/")] | all' >/dev
 [ "$(as "$KIOSK" stats -o /dev/null -w '%{http_code}')" = 403 ] || bad "stats without the permission"
 ctl POST reset '{"scenario": "empty"}' >/dev/null; [ "$(as "$KIOSK" me -o /dev/null -w '%{http_code}')" = 401 ] || bad "reset devices"
 ok "device permissions: me, a narrow catalog, 403; reset removes devices"
+
+# The private networks: one switch, off by default, and the addresses follow the state of the network.
+as mock-token me | jq -e '.networks == []' >/dev/null || bad "a network while it is off"
+code 0 verso station network
+grep -q "tailscale  Tailscale: off, connected" "$T/out" || bad "not listed as off: $(cat "$T/out")"
+code 0 verso station network tailscale on
+grep -q "address https://100.101.102.103:8443" "$T/out" && grep -q ": on, connected" "$T/out" ||
+    bad "the address is not printed: $(cat "$T/out")"
+as mock-token me | jq -e '(.networks | length) == 1
+    and (.addresses | index("https://100.101.102.103:8443") != null)' >/dev/null || bad "a device learns no address"
+# The shared config keeps the network with its addresses and its hint. The mock's profile has no key, so the https
+# address does not reach more_urls; only what is saved of the network is checked here.
+HINT=$(as mock-token me | jq -r '.networks[0].hint // empty')
+[ -n "$HINT" ] || bad "the mock gives no hint of the network"
+verso profile refresh >/dev/null
+jq -e '.profiles.m.networks[0] | .addresses == ["https://station.example.ts.net:8443", "https://100.101.102.103:8443"]
+    and (.hint | type) == "string"' "$VERSO_CONFIG" >/dev/null ||
+    bad "the network is not saved in the profile: $(cat "$VERSO_CONFIG")"
+[ "$(jq -r '.profiles.m.networks[0].hint' "$VERSO_CONFIG")" = "$HINT" ] || bad "the hint is not the station's own"
+ctl PATCH networks/tailscale '{"state": "down"}' >/dev/null
+for _ in $(seq 50); do
+    as mock-token me | jq -e '.networks | length == 1 and .[0].addresses == []' >/dev/null && break
+    sleep 0.1
+done
+as mock-token me | jq -e '.networks | length == 1 and .[0].addresses == []' >/dev/null ||
+    bad "the entry kept its address while the network is down"
+code 0 verso station network tailscale
+grep -q "on, not connected" "$T/out" && grep -q "Tailscale is turned off" "$T/out" || bad "no word on it: $(cat "$T/out")"
+code 0 verso station network tailscale off
+as mock-token me | jq -e '.networks == []' >/dev/null || bad "the entry stays after it is off"
+verso profile refresh >/dev/null
+jq -e '(.profiles.m.networks // []) == []' "$VERSO_CONFIG" >/dev/null ||
+    bad "the profile keeps the network after it is off: $(cat "$VERSO_CONFIG")"
+code 2 verso station network nope
+code 2 verso station network nope on
+ok "private networks: off by default, the address follows the network, unknown ID exits 2"
 chat() { curl -s -H "Authorization: Bearer $1" "$M/v1/$2" "${@:3}"; }
 chat mock-token models | jq -e '.data[0].id == "mock-vision"' >/dev/null || bad "chat models"
 chat mock-token chat/completions -H 'Content-Type: application/json' -d '{"model": "mock-text", "stream": true, "messages": []}' >"$T/chat"

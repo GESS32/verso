@@ -23,7 +23,7 @@ const IDEMPOTENCY_TTL_MS: i64 = 48 * 3600 * 1000;
 pub const MAX_BATCH_ITEMS: u64 = 1000;
 
 /// Increment on every SCHEMA change. There is no data migration before the first release.
-const SCHEMA_VERSION: i64 = 22;
+const SCHEMA_VERSION: i64 = 24;
 /// Changes since this version only add tables and columns, so SCHEMA and `add_columns` upgrade such a database.
 const ADDITIVE_SINCE: i64 = 5;
 
@@ -80,7 +80,9 @@ CREATE TABLE IF NOT EXISTS active_tools (
 ) STRICT;
 CREATE TABLE IF NOT EXISTS devices (
     seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE, name TEXT NOT NULL, admin INTEGER NOT NULL,
-    token_hash TEXT NOT NULL UNIQUE, created_at INTEGER NOT NULL, last_used_at INTEGER
+    token_hash TEXT NOT NULL UNIQUE, created_at INTEGER NOT NULL, last_used_at INTEGER,
+    -- The device that added this one; null for a token of the server and for devices older than the column.
+    added_by TEXT REFERENCES devices (id) ON DELETE SET NULL
 ) STRICT;
 -- A device without a row has the role of its `admin` column: devices added before permissions.
 CREATE TABLE IF NOT EXISTS device_permissions (
@@ -180,6 +182,9 @@ CREATE TEMP TABLE IF NOT EXISTS waits (
 CREATE TEMP TABLE IF NOT EXISTS deferred (
     run_id TEXT PRIMARY KEY, retry_at INTEGER NOT NULL, reason TEXT NOT NULL
 ) STRICT;
+-- A row here means the administrator has this private network on while the station runs (`networks.rs`); no row, nothing
+-- is opened, the driver is never asked about networks and no TLS key is created.
+CREATE TABLE IF NOT EXISTS networks_on (network_id TEXT PRIMARY KEY) STRICT;
 ";
 
 #[derive(Clone)]
@@ -201,6 +206,7 @@ fn add_columns(c: &Connection) -> Result<()> {
         ("runs", "input_bytes", "INTEGER"), // schema 19
         ("runs", "gpu", "INTEGER"),         // schema 20
         ("pairing_codes", "creator", "TEXT REFERENCES devices (id) ON DELETE CASCADE"), // schema 22
+        ("devices", "added_by", "TEXT REFERENCES devices (id) ON DELETE SET NULL"), // schema 24
     ] {
         let mut known = c.prepare("SELECT 1 FROM pragma_table_info(?1) WHERE name = ?2")?;
         if !known.exists([table, column])? {
@@ -1402,7 +1408,7 @@ pub fn pinned_key(c: &Connection, namespace: &str) -> Result<Option<String>> {
 
 /// Devices added before permissions have none stored: they get the role of their `admin` column.
 const DEVICE_COLUMNS: &str = "id, name, admin, created_at, last_used_at, \
-     (SELECT permissions FROM device_permissions p WHERE p.device_id = devices.id)";
+     (SELECT permissions FROM device_permissions p WHERE p.device_id = devices.id), added_by";
 
 /// How precisely the last use of a device is recorded: not every request should write to the disk.
 const LAST_USED_STEP_MS: i64 = 60_000;
@@ -1420,6 +1426,7 @@ fn read_device(r: &Row) -> Result<Device> {
         role: grants.as_role(),
         created_at: rfc3339(r.get(3)?),
         last_used_at: r.get::<_, Option<i64>>(4)?.map(rfc3339),
+        added_by: r.get(6)?,
     })
 }
 
@@ -1427,13 +1434,19 @@ fn grants_json(grants: &Grants) -> String {
     serde_json::to_string(&grants.strings()).unwrap_or_default()
 }
 
-pub fn insert_device(c: &Connection, name: &str, grants: &Grants, token_hash: &str) -> Result<Device> {
+pub fn insert_device(
+    c: &Connection,
+    name: &str,
+    grants: &Grants,
+    token_hash: &str,
+    added_by: Option<&str>,
+) -> Result<Device> {
     let id = new_id("dev");
     // The column only matters for devices without stored permissions; it is kept for older servers' files.
     let admin = grants.has(&Permission::DevicesManage);
     c.execute(
-        "INSERT INTO devices (id, name, admin, token_hash, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
-        params![id, name, admin, token_hash, now_ms()],
+        "INSERT INTO devices (id, name, admin, token_hash, created_at, added_by) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        params![id, name, admin, token_hash, now_ms(), added_by],
     )?;
     c.execute("INSERT INTO device_permissions (device_id, permissions) VALUES (?1, ?2)", [&id, &grants_json(grants)])?;
     existing(get_device(c, &id)?)
@@ -1481,12 +1494,28 @@ pub fn list_devices(c: &Connection) -> Result<Vec<Device>> {
     c.prepare(&format!("SELECT {DEVICE_COLUMNS} FROM devices ORDER BY seq"))?.query_map([], read_device)?.collect()
 }
 
-/// The device's token stops working at once. One statement: its permissions and the pairing codes it made go by the
-/// foreign keys, and a device left without permissions would have the rights of its role.
-/// Its unfinished work is cancelled: a pipeline would start steps in its name for days.
-pub fn delete_device(c: &mut Connection, id: &str) -> Result<Option<Device>> {
+/// The devices this one added, itself or with its pairing codes, and those they added in turn.
+pub fn devices_added_by(c: &Connection, id: &str) -> Result<Vec<Device>> {
+    c.prepare(&format!(
+        "WITH RECURSIVE added (device) AS (SELECT id FROM devices WHERE added_by = ?1 \
+         UNION SELECT d.id FROM devices d JOIN added ON d.added_by = added.device) \
+         SELECT {DEVICE_COLUMNS} FROM devices WHERE id IN (SELECT device FROM added) ORDER BY seq"
+    ))?
+    .query_map([id], read_device)?
+    .collect()
+}
+
+/// The tokens of these devices stop working at once, all or none.
+pub fn delete_devices(c: &mut Connection, ids: &[&str]) -> Result<()> {
     let tx = c.transaction()?;
-    let Some(device) = get_device(&tx, id)? else { return Ok(None) };
+    ids.iter().try_for_each(|id| delete_device_in(&tx, id))?;
+    tx.commit()
+}
+
+/// One statement removes the device: its permissions and the pairing codes it made go by the foreign keys, and a device
+/// left without permissions would have the rights of its role.
+/// Its unfinished work is cancelled: a pipeline would start steps in its name for days.
+fn delete_device_in(tx: &Connection, id: &str) -> Result<()> {
     let unfinished = |sql: &str| tx.prepare(sql)?.query_map([id], |r| r.get(0))?.collect::<Result<Vec<String>>>();
     let pipelines = unfinished(
         "SELECT p.id FROM pipelines p JOIN owners o ON o.id = p.id \
@@ -1496,11 +1525,10 @@ pub fn delete_device(c: &mut Connection, id: &str) -> Result<Option<Device>> {
         "SELECT r.id FROM runs r JOIN owners o ON o.id = r.id \
          WHERE o.device_id = ?1 AND r.status IN ('queued', 'running')",
     )?;
-    pipelines.iter().try_for_each(|id| cancel_pipeline_in(&tx, id))?;
-    runs.iter().try_for_each(|id| cancel_in(&tx, id))?;
+    pipelines.iter().try_for_each(|id| cancel_pipeline_in(tx, id))?;
+    runs.iter().try_for_each(|id| cancel_in(tx, id))?;
     tx.execute("DELETE FROM devices WHERE id = ?1", [id])?;
-    tx.commit()?;
-    Ok(Some(device))
+    Ok(())
 }
 
 /// Find the device by its token and record the use.
@@ -1549,18 +1577,25 @@ pub fn redeem_pairing(c: &mut Connection, code_hash: &str, token_hash: &str) -> 
     let tx = c.transaction()?;
     let pairing = tx
         .query_row(
-            "DELETE FROM pairing_codes WHERE code_hash = ?1 RETURNING name, permissions, expires_at",
+            "DELETE FROM pairing_codes WHERE code_hash = ?1 RETURNING name, permissions, expires_at, creator",
             [code_hash],
-            |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?)),
+            |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, i64>(2)?,
+                    r.get::<_, Option<String>>(3)?,
+                ))
+            },
         )
         .optional()?;
     let redeemed = match pairing {
         None => Redeemed::Unknown,
-        Some((_, _, expires_at)) if expires_at <= now_ms() => Redeemed::Expired,
-        Some((name, permissions, _)) => {
+        Some((_, _, expires_at, _)) if expires_at <= now_ms() => Redeemed::Expired,
+        Some((name, permissions, _, creator)) => {
             let list: Vec<String> = serde_json::from_str(&permissions).unwrap_or_default();
             let grants = Grants::parse(&list).unwrap_or_default();
-            Redeemed::Device(insert_device(&tx, &name, &grants, token_hash)?)
+            Redeemed::Device(insert_device(&tx, &name, &grants, token_hash, creator.as_deref())?)
         }
     };
     tx.commit()?;
@@ -2712,8 +2747,40 @@ mod tests {
         set_permissions(&mut c, &device.device_id, &Grants::role(Role::Client)).unwrap().unwrap();
         assert!(matches!(redeem_pairing(&mut c, "h4", "t5").unwrap(), Redeemed::Unknown));
         code(&c, "h5");
-        delete_device(&mut c, &device.device_id).unwrap().unwrap();
+        delete_devices(&mut c, &[&device.device_id]).unwrap();
         assert!(matches!(redeem_pairing(&mut c, "h5", "t6").unwrap(), Redeemed::Unknown));
+    }
+
+    #[test]
+    fn a_device_goes_with_those_it_added() {
+        let mut c = conn();
+        let admin = Grants::role(Role::Admin);
+        let add = |c: &Connection, name: &str, by: Option<&Device>| {
+            insert_device(c, name, &admin, name, by.map(|d| d.device_id.as_str())).unwrap()
+        };
+        let laptop = add(&c, "laptop", None);
+        let phone = add(&c, "phone", None);
+        let spare = add(&c, "spare", Some(&laptop));
+        assert_eq!(spare.added_by.as_ref(), Some(&laptop.device_id));
+        // by a code of the device that the laptop had added
+        insert_pairing(&c, "h", "third", &admin, now_ms() + 60_000, Some(&spare.device_id)).unwrap();
+        let Redeemed::Device(third) = redeem_pairing(&mut c, "h", "third").unwrap() else { panic!("not redeemed") };
+        assert_eq!(third.added_by.as_ref(), Some(&spare.device_id));
+
+        let added = |c: &Connection, d: &Device| -> Vec<String> {
+            devices_added_by(c, &d.device_id).unwrap().into_iter().map(|d| d.name).collect()
+        };
+        assert_eq!(added(&c, &laptop), ["spare", "third"]);
+        assert_eq!(added(&c, &spare), ["third"]);
+        assert!(added(&c, &phone).is_empty());
+
+        // removed alone, it leaves the one it added with nobody behind it
+        delete_devices(&mut c, &[&spare.device_id]).unwrap();
+        assert!(authorize_device(&c, "spare").unwrap().is_none());
+        assert_eq!(authorize_device(&c, "third").unwrap().unwrap().added_by, None);
+        delete_devices(&mut c, &[&laptop.device_id, &third.device_id]).unwrap();
+        let left: Vec<String> = list_devices(&c).unwrap().into_iter().map(|d| d.name).collect();
+        assert_eq!(left, ["phone"]);
     }
 
     /// A finished run of `tool_id` that took `ms`, as the executor left it.
@@ -2942,8 +3009,9 @@ mod tests {
     #[test]
     fn a_step_takes_only_uploads_its_owner_sees() {
         let mut c = conn();
-        let narrow = insert_device(&c, "phone", &Grants::parse(&["tools.run:*"]).unwrap(), "h1").unwrap().device_id;
-        let wide = insert_device(&c, "laptop", &Grants::role(Role::Client), "h2").unwrap().device_id;
+        let narrow =
+            insert_device(&c, "phone", &Grants::parse(&["tools.run:*"]).unwrap(), "h1", None).unwrap().device_id;
+        let wide = insert_device(&c, "laptop", &Grants::role(Role::Client), "h2", None).unwrap().device_id;
         let u = Upload { upload_id: "upl_1".into(), name: "a".into(), size: 1, expires_at: String::new() };
         insert_upload(&c, &u, now_ms() + 60_000, Some("dev_other")).unwrap();
         // The step as a plan adds it: the pipeline named no upload when it was created.
@@ -3159,7 +3227,7 @@ mod tests {
     fn work_of_a_device_follows_its_rights() {
         let mut c = conn();
         let strong = Grants::parse(&["tools.run:*", "station.control"]).unwrap();
-        let device = insert_device(&c, "phone", &strong, "h1").unwrap().device_id;
+        let device = insert_device(&c, "phone", &strong, "h1", None).unwrap().device_id;
         let viewer = Viewer { owner: Some(device.clone()), all: false };
         let start = |c: &mut Connection| {
             let request: verso_api::CreatePipeline = serde_json::from_value(serde_json::json!({
@@ -3197,7 +3265,7 @@ mod tests {
         let nodes = pipeline_nodes(&mut c, &first).unwrap();
         assert!(nodes[2].error.as_ref().unwrap().contains("may not run t/a any more"));
         // without the device all of it ends
-        delete_device(&mut c, &device).unwrap().unwrap();
+        delete_devices(&mut c, &[&device]).unwrap();
         assert_eq!(get_pipeline(&c, &first).unwrap().unwrap().status, PipelineStatus::Cancelled);
         assert!(nodes[..2].iter().all(|n| {
             get_run(&c, &n.run.as_ref().unwrap().run_id).unwrap().unwrap().status == RunStatus::Cancelled
@@ -3208,7 +3276,7 @@ mod tests {
     fn permissions_are_stored_and_old_devices_keep_their_role() {
         let mut c = conn();
         let narrow = Grants::parse(&["tools.run:media/*"]).unwrap();
-        let device = insert_device(&c, "phone", &narrow, "h1").unwrap();
+        let device = insert_device(&c, "phone", &narrow, "h1", None).unwrap();
         assert_eq!(device.permissions, ["tools.run:media/*"]);
         let changed = set_permissions(&mut c, &device.device_id, &Grants::role(Role::Admin)).unwrap().unwrap();
         assert_eq!(changed.permissions, Grants::role(Role::Admin).strings());
@@ -3219,7 +3287,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(get_device(&c, "dev_old").unwrap().unwrap().permissions, Grants::role(Role::Admin).strings());
-        delete_device(&mut c, &device.device_id).unwrap().unwrap();
+        delete_devices(&mut c, &[&device.device_id]).unwrap();
         let left: i64 = c.query_row("SELECT COUNT(*) FROM device_permissions", [], |r| r.get(0)).unwrap();
         assert_eq!(left, 0);
     }

@@ -14,7 +14,7 @@ bad() { echo "FAIL: package: $1"; cat /tmp/server.log 2>/dev/null; exit 1; }
 export DEBIAN_FRONTEND=noninteractive
 first=/tmp/verso.deb; [ ! -s /tmp/old.deb ] || first=/tmp/old.deb
 apt-get update -qq && apt-get install -y -qq $first ffmpeg >/tmp/apt.log 2>&1 || { tail -20 /tmp/apt.log; bad "apt install"; }
-echo "ok  package: installed with $(dpkg-query -W -f '${Version}' verso-station), bubblewrap $(dpkg-query -W -f '${Version}' bubblewrap)"
+echo "ok  package: installed with $(dpkg-query -W -f '${Version}' verso-station), bubblewrap $(dpkg-query -W -f '${Version}' bubblewrap); apt took $SECONDS s"
 useradd -m user
 su - user -s /bin/bash <<'USER'
 set -euo pipefail
