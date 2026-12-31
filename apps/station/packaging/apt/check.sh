@@ -11,6 +11,7 @@ export DEBIAN_FRONTEND=noninteractive
 { apt-get update -qq && apt-get install -y -qq curl python3 sudo; } >/tmp/log 2>&1 || bad "preparing the container"
 useradd -m user; echo "user ALL=(ALL) NOPASSWD: ALL" >/etc/sudoers.d/user
 cp -r /site /srv/site; cd /srv/site
+mkdir -p /usr/share/wayland-sessions; touch /usr/share/wayland-sessions/ubuntu.desktop     # a computer with a desktop
 python3 -m http.server --bind 127.0.0.1 8000 >/dev/null 2>&1 &
 for _ in $(seq 50); do curl -fs http://127.0.0.1:8000/install.sh -o /dev/null && break; sleep 0.1; done
 arch=$(dpkg --print-architecture)
@@ -32,6 +33,13 @@ for channel in stable beta; do
     [ "$(verso --version)" = "verso $(tr '~' - <<<"$want")" ] || bad "$channel: verso says $(verso --version)"
     su user -c 'verso-station --help' >/dev/null || bad "$channel: verso-station does not start"
     echo "ok  apt: install.sh, $channel: $got ($arch)"
+    if grep -q '^Package: verso-desktop$' "apt/dists/$channel/main/binary-$arch/Packages"; then
+        # its own check is apps/station/desktop/dev/deb-check.sh: here only that apt finds it, and that the installer speaks of it
+        said="sudo apt install verso-desktop"; [ "$(. /etc/os-release; echo "${VERSION_ID%%.*}")" -ge 26 ] || said="needs Ubuntu 26.04"
+        grep -q "$said" /tmp/log || bad "$channel: install.sh does not say: $said"
+        apt-get install -s verso-desktop >/tmp/log 2>&1 && grep -qF "Inst verso-desktop ($want " /tmp/log || bad "$channel: verso-desktop $want cannot be installed"
+        echo "ok  apt: the window, $channel: $want"
+    fi
 done
 
 # someone changes the index on the way: apt must notice

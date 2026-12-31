@@ -2,6 +2,7 @@
 
 - [Install Verso and run your first job on this computer](quickstart.md)
 - [Connect another computer to the station](quickstart.md#home-network)
+- [See the station in a window on Ubuntu 26.04](window.md)
 - [Use Verso Deck from the menu bar on a Mac](deck.md)
 - [Run jobs and manage devices with Verso CLI](cli.md)
 - [Let engines share one GPU](engines.md)

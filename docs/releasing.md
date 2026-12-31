@@ -19,7 +19,7 @@ Before every tag, [try it](#try-it-before-the-tag).
 
 3. [Release Station](../.github/workflows/release-station.yml) checks the tag, waits until the checks of its commit in `main` are green, builds the packages
    for amd64 and arm64, installs each on the runner's own Ubuntu 24.04 and in clean containers with 24.04 and 26.04, upgrades to it from the
-   releases before, and makes a **draft** release.
+   releases before, builds the package of the [window](window.md), one for both, and opens it on a clean 26.04, and makes a **draft** release.
 4. Edit the notes of the draft, then approve the job `site`. It builds and signs the APT repository and installs from it
    on clean systems. Nothing is online yet.
 5. The job `publish` follows by itself, once the `verso` command has started on a Mac with Intel and the signature of its
@@ -69,6 +69,7 @@ apps/station/dev/package-check.sh           # the next two on both Ubuntus at on
 apps/station/dev/deb-check.sh ubuntu:24.04  # on a clean Ubuntu; a second argument is an older package to upgrade from
 apps/station/dev/kernel-check.sh            # the sandbox under the real kernel of Ubuntu 24.04, in a virtual machine
 apps/station/dev/service-check.sh           # the service under systemd, and an upgrade by apt during a job
+apps/station/desktop/dev/deb.sh             # the package of the window, then deb-check.sh beside it: on a clean 26.04
 apps/station/packaging/apt/test.sh          # the APT repository and install.sh, with a throwaway key
 apps/deck/macos/dev/dmg.sh /tmp/dmg               # the disk image, on a Mac
 .github/scripts/tap-test.sh verso-deck      # the formula, on a Mac, in a throwaway Homebrew
@@ -106,5 +107,5 @@ installation.
 | Repository `homebrew-tap` | public, with any first commit: the workflow brings its README and formulas |
 | Pages | the source is GitHub Actions |
 | Rules for tags `*-v*` | only I create them, nobody moves or deletes them |
-| Rules for `main` | pull requests only; required checks: `station`, `deck`, `texts`, `title` |
+| Rules for `main` | pull requests only; required checks: `station`, `window`, `deck`, `texts`, `title` |
 | Actions | workflows get read permissions by default; approval for the first run from every outside contributor |

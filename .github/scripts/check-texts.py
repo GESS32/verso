@@ -15,9 +15,10 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 SKIPPED = {".git", "target", "deb", "__pycache__"}
 FOREIGN = re.compile("[\u0400-\u04ff\u3040-\u30ff\u4e00-\u9fff]")
-TRANSLATIONS = ["*.lproj/*", "apps/station/i18n/*", "docs/lang/*", "apps/deck/macos/dev/panel-states.json"]
+TRANSLATIONS = ["*.lproj/*", "apps/station/i18n/*", "apps/station/desktop/i18n/*", "docs/lang/*", "apps/deck/macos/dev/panel-states.json"]
 # titles and the like of a tool's manifest hold every language side by side
 TRANSLATED_MAPS = re.compile(r'"(?:titles|summaries|group_titles|confirms|descriptions)": \{[^{}]*\}|\{ "en": [^{}]*\}')
+LAUNCHER = re.compile(r"^\w+\[(?:ru|zh)\]=.*")   # Name[ru]=… of a .desktop file
 LANGUAGE_NAMES = re.compile(r">(?:Русский|简体中文)<")   # cyrillic-ok: the README's links to its translations
 
 
@@ -31,7 +32,7 @@ def foreign():
         except UnicodeDecodeError:
             continue
         for number, line in enumerate(text.splitlines(), 1):
-            if "cyrillic-ok" not in line and FOREIGN.search(TRANSLATED_MAPS.sub("", LANGUAGE_NAMES.sub("", line))):
+            if "cyrillic-ok" not in line and FOREIGN.search(LAUNCHER.sub("", TRANSLATED_MAPS.sub("", LANGUAGE_NAMES.sub("", line)))):
                 yield f"{name}:{number}: not English: {line.strip()[:120]}"
 
 

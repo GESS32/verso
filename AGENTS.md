@@ -16,6 +16,7 @@ itself, or connect from another device. No text may suggest that a second device
 | `apps/station/crates/verso-station-driver` | starts and stops engines described in a file |
 | `apps/station/crates/verso-mock` | the station with made-up runs, for developing clients |
 | `apps/station/tools`, `apps/station/examples` | official tool packages and examples |
+| `apps/station/desktop` | the window of the station (Python, GTK 4, libadwaita), a package of its own for Ubuntu 26.04 or newer |
 | `apps/station/dev` | the build, the checks and the end-to-end scenarios |
 | `apps/deck/macos` | Verso Deck, the client in the Mac's menu bar (Swift, without Xcode); the version is in `apps/deck/VERSION` |
 | `shared/api` | the contract: `openapi.json` and `manifest.schema.json` |
@@ -43,6 +44,7 @@ itself, or connect from another device. No text may suggest that a second device
 | `apps/station`, before a pull request | `apps/station/dev/run.sh` |
 | types in `verso-api` | the same; if a test says that a file in `shared/api` differs, it also names the command that updates it |
 | the Ubuntu package | `apps/station/dev/run.sh dev/deb.sh`, then `apps/station/dev/package-check.sh`: a clean install, the service and upgrades; for the sandbox under Ubuntu's own kernel `apps/station/dev/kernel-check.sh` |
+| `apps/station/desktop` | `apps/station/desktop/dev/check.sh`, or the names of single tests after it; its package: `apps/station/desktop/dev/deb.sh`, then `apps/station/desktop/dev/deb-check.sh`, also with `ubuntu:24.04`, where it has to explain itself |
 | `apps/deck/macos` | `apps/deck/macos/build-app.sh --check`; for its client also `apps/deck/macos/dev/verso-check.sh` |
 | dependencies of `apps/station` | `apps/station/dev/run.sh cargo deny --locked check` |
 | `apps/station/packaging/apt` | after building the package, `apps/station/packaging/apt/test.sh` |

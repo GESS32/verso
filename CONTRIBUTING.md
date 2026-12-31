@@ -17,6 +17,7 @@ If you’d like to write a tool or change the code, here’s where to start.
 | Product | Folder | Example tag | Scope in commits |
 |---|---|---|---|
 | Verso Station and Verso CLI | `apps/station/` | `station-v0.1.0` | `station`, `cli`, `api`, `mock`, `queue`, `pairing` and other parts |
+| The window of the station | `apps/station/desktop/` | with the station | `window` |
 | Verso Deck for macOS | `apps/deck/macos/` | `deck-v0.1.0` | `deck` |
 | An official tool | `apps/station/tools/<name>/` | with the station | the name of the tool |
 | OpenAPI and the manifest schema | `shared/api/` | with the station | `api` |
@@ -35,6 +36,8 @@ Run commands from the repository root. [AGENTS.md](AGENTS.md) lists the coding r
   After an edit, run `apps/station/dev/run.sh dev/check.sh quick` for formatting, Clippy and unit tests.
   Append the names of affected scenarios from [AGENTS.md](AGENTS.md#checks).
   Before a pull request, run the full suite with `apps/station/dev/run.sh`.
+- **Change the window of the station.** With Docker, run `apps/station/desktop/dev/check.sh`: it opens the window on a
+  clean Ubuntu 26.04, on a screen nobody sees. It keeps to the libraries of that Ubuntu, without fallbacks for older ones.
 - **Build a client.** Run `apps/station/dev/mock-server.sh` with Docker. The [mock](apps/station/README.md#develop)
   serves the station API at `http://127.0.0.1:8792` without a GPU.
 - **Change Verso Deck.** On macOS, install the Xcode Command Line Tools and run
@@ -109,6 +112,7 @@ separate files.
 | Documentation translations | `docs/lang/` |
 | Translation glossary | `docs/lang/terms.json` |
 | The interface of Deck | `apps/deck/macos/Resources/i18n/<language>.lproj/` |
+| The window of the station | `apps/station/desktop/i18n/<language>.json` |
 | Messages of the station | `apps/station/i18n/<language>.json` |
 | Titles in a tool's manifest | `titles`, `summaries` and the like in `verso.json` |
 
