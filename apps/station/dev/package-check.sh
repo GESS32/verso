@@ -6,7 +6,9 @@ cd "$(dirname "$0")"
 read -ra images <<<"${IMAGES:-ubuntu:24.04 ubuntu:26.04}"
 logs=$(mktemp -d); trap 'rm -rf "$logs"' EXIT
 names=() pids=() failed=0
-start() { local name=$1; shift; "$@" >"$logs/$name" 2>&1 </dev/null & names+=("$name"); pids+=($!); }
+# the seconds of each part: a slow one is most often apt downloading
+timed() { local begun=$SECONDS status=0; "$@" || status=$?; echo "$((SECONDS - begun)) s"; return $status; }
+start() { local name=$1; shift; timed "$@" >"$logs/$name" 2>&1 </dev/null & names+=("$name"); pids+=($!); }
 finish() {
     local i
     for i in "${!pids[@]}"; do
@@ -24,8 +26,8 @@ FROM $1
 RUN apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq systemd systemd-sysv dbus-user-session ffmpeg curl jq >/dev/null
 DOCKERFILE
 }
-service() { prepare "$1"; ./service-check.sh "$(ready "$1")"; }
-upgrade() { prepare "$1"; ./deb-check.sh "$(ready "$1")" "$2"; }   # Docker does it once for all of them
+service() { prepare "$1" && ./service-check.sh "$(ready "$1")"; }
+upgrade() { prepare "$1" && ./deb-check.sh "$(ready "$1")" "$2"; }   # Docker does it once for all of them
 for image in "${images[@]}"; do
     start "install-$image" ./deb-check.sh "$image"
     start "service-$image" service "$image"

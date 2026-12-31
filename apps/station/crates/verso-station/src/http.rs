@@ -33,14 +33,16 @@ use verso_api::signature::Signature;
 use verso_api::{
     ActivateTool, Artifact, Batch, BatchItem, BatchList, BatchStatus, Capabilities, ChatRequestList, CreateBatch,
     CreateDevice, CreatePairing, CreatePipeline, CreateRun, CreatedDevice, Device, DeviceList, DraftCheck,
-    EngineSwitchList, InstalledTool, InstalledToolList, Limits, LlmCatalog, LoadList, Me, NewVersion, Pairing,
-    PerfList, Pipeline, PipelineDraft, PipelineList, PipelineTemplateList, Problem, RedeemPairing, ResumePipeline,
-    RoleInfo, Run, RunList, RunStatus, ServerStats, StartBatch, StartEngine, Station, Status, Tool, ToolList, ToolLlm,
-    ToolSettings, ToolVersion, UpdateDevice, UpdatePolicy, UpdateToolLlm, UpdateToolSettings, Upload,
+    EngineSwitchList, InstalledTool, InstalledToolList, Limits, LlmCatalog, LoadList, Me, NetworkList, NewVersion,
+    Pairing, PerfList, Pipeline, PipelineDraft, PipelineList, PipelineTemplateList, Problem, RedeemPairing,
+    ResumePipeline, RevokedDevice, RoleInfo, Run, RunList, RunStatus, ServerStats, StartBatch, StartEngine, Station,
+    Status, Tool, ToolList, ToolLlm, ToolSettings, ToolVersion, UpdateDevice, UpdateNetwork, UpdatePolicy,
+    UpdateToolLlm, UpdateToolSettings, Upload,
 };
 
 use crate::db::{self, Created, Keyed, NewTask, Redeemed, Refusal, Viewer};
 use crate::i18n::{self, Parts, Told};
+use crate::networks;
 use crate::station;
 use crate::tls::{Peer, client_key};
 use crate::tools::ImportError;
@@ -106,6 +108,8 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/admin/history", get(read_policy).patch(write_policy))
         .route("/admin/history/clear", post(clear_journals))
         .route("/admin/updates", get(read_updates).patch(write_updates))
+        .route("/admin/networks", get(read_networks))
+        .route("/admin/networks/{id}", patch(write_network))
         .route("/admin/engine-templates", get(engine_templates))
         .route("/admin/engines", post(add_engine))
         .route("/admin/engines/{id}", delete(remove_engine))
@@ -486,6 +490,9 @@ async fn capabilities(State(app): AppState) -> Json<Capabilities> {
             features.push("requests");
         }
     }
+    if app.networks.has_driver() {
+        features.push("networks");
+    }
     Json(Capabilities {
         server_version: crate::version(),
         api_version: "v1".into(),
@@ -818,8 +825,14 @@ fn who(caller: &Caller) -> String {
     caller.device_id().unwrap_or_else(|| "server".into())
 }
 
-async fn me(State(app): AppState, Extension(caller): Extension<Caller>) -> Json<Me> {
-    Json(Me { device: caller.device, permissions: caller.grants.strings(), addresses: app.addresses.clone() })
+async fn me(State(app): AppState, Extension(caller): Extension<Caller>, headers: HeaderMap) -> Json<Me> {
+    let prefers = accept_languages(&headers);
+    Json(Me {
+        device: caller.device,
+        permissions: caller.grants.strings(),
+        addresses: networks::addresses(&app),
+        networks: Some(networks::reached_by(&app, &prefers)),
+    })
 }
 
 async fn list_tools(
@@ -928,15 +941,16 @@ async fn create_device(
     let grants = grantable(&caller, role, permissions)?;
     let token = format!("vrs_{}", random_token());
     let hash = token_hash(token.as_bytes());
+    let added_by = caller.device_id();
     let add = move |c: &mut rusqlite::Connection| {
         let tx = c.transaction()?;
-        let device = db::insert_device(&tx, &name, &grants, &hash)?;
+        let device = db::insert_device(&tx, &name, &grants, &hash, added_by.as_deref())?;
         tx.commit()?;
         Ok(device)
     };
     let device = app.db.call(add).await?;
     eprintln!("added device {}", device.device_id);
-    let created = CreatedDevice { device, token, https: app.https.clone() };
+    let created = CreatedDevice { device, token, https: networks::access(&app) };
     Ok((StatusCode::CREATED, Json(created)).into_response())
 }
 
@@ -970,7 +984,8 @@ async fn create_pairing(
         })
         .await?;
     eprintln!("created a pairing code, valid for {} minutes", PAIRING_TTL_MS / 60_000);
-    let pairing = Pairing { code, name, permissions, expires_at: db::rfc3339(expires_at), https: app.https.clone() };
+    let pairing =
+        Pairing { code, name, permissions, expires_at: db::rfc3339(expires_at), https: networks::access(&app) };
     Ok((StatusCode::CREATED, Json(pairing)).into_response())
 }
 
@@ -1019,7 +1034,7 @@ async fn redeem_pairing(
     match redeemed {
         Redeemed::Device(device) => {
             eprintln!("paired device {}", device.device_id);
-            let created = CreatedDevice { device, token, https: app.https.clone() };
+            let created = CreatedDevice { device, token, https: networks::access(&app) };
             Ok((StatusCode::CREATED, Json(created)).into_response())
         }
         Redeemed::Expired => {
@@ -1081,17 +1096,17 @@ fn normalize_code(code: &str) -> String {
 
 /// The device is read, checked against the caller and changed in one step on the database thread, so that a
 /// concurrent change cannot slip in between the check and the write.
-async fn device_change(
+async fn device_change<T: Send + 'static>(
     app: &App,
     caller: &Caller,
     id: String,
-    change: impl FnOnce(&mut rusqlite::Connection, &Device) -> ApiResult<Device> + Send + 'static,
-) -> ApiResult<Device> {
+    change: impl FnOnce(&mut rusqlite::Connection, Device) -> ApiResult<T> + Send + 'static,
+) -> ApiResult<T> {
     let caller = caller.clone();
     // Cancelling: a revoked device leaves unfinished work.
     app.cancel_with(move |c| {
         let Some(device) = db::get_device(c, &id)? else { return Ok(Err(ApiError::missing("Device"))) };
-        Ok(manageable(&caller, &device).and_then(|()| change(c, &device)))
+        Ok(manageable(&caller, &device).and_then(|()| change(c, device)))
     })
     .await?
 }
@@ -1142,19 +1157,43 @@ async fn rename_device(
     Ok(Json(device))
 }
 
+#[derive(Deserialize)]
+struct RevokeQuery {
+    /// Leave the devices it added.
+    #[serde(default)]
+    keep_added: bool,
+}
+
 /// The token stops working for new requests, transfers in progress are broken off and unfinished work is cancelled.
+/// The devices it added go with it: whoever took a device that adds others may have left a spare one. For the same
+/// reason only the local administrator keeps them, or a device could cut its spare one loose by revoking itself.
 async fn revoke_device(
     State(app): AppState,
     Extension(caller): Extension<Caller>,
     Path(id): Path<String>,
-) -> ApiResult<Json<Device>> {
-    let device = device_change(&app, &caller, id, |c, d| {
-        db::delete_device(c, &d.device_id)?.ok_or_else(|| ApiError::missing("Device"))
+    query: Result<Query<RevokeQuery>, QueryRejection>,
+) -> ApiResult<Json<RevokedDevice>> {
+    let RevokeQuery { keep_added } = parse_query(query)?;
+    if keep_added {
+        admin_only(&caller)?;
+    }
+    let revoked = device_change(&app, &caller, id, {
+        let caller = caller.clone();
+        move |c, device| {
+            let also_revoked = if keep_added { vec![] } else { db::devices_added_by(c, &device.device_id)? };
+            also_revoked.iter().try_for_each(|d| manageable(&caller, d))?;
+            let ids: Vec<&str> = std::iter::once(&device).chain(&also_revoked).map(|d| d.device_id.as_str()).collect();
+            db::delete_devices(c, &ids)?;
+            Ok(RevokedDevice { device, also_revoked })
+        }
     })
     .await?;
     app.revoked.send_replace(());
-    eprintln!("revoked device {}", device.device_id);
-    Ok(Json(device))
+    eprintln!("revoked device {}", revoked.device.device_id);
+    for d in &revoked.also_revoked {
+        eprintln!("revoked device {}, added by it", d.device_id);
+    }
+    Ok(Json(revoked))
 }
 
 async fn installed_tools(State(app): AppState, headers: HeaderMap) -> ApiResult<Json<InstalledToolList>> {
@@ -2356,6 +2395,42 @@ async fn write_updates(
     eprintln!("changed the update policy: auto {}, every {} h", policy.auto, policy.check_hours);
     app.updates_wake.notify_one();
     Ok(Json(policy))
+}
+
+/// The private networks of the station and whether the clients of it may use each one.
+async fn read_networks(
+    State(app): AppState,
+    Extension(caller): Extension<Caller>,
+    headers: HeaderMap,
+) -> ApiResult<Json<NetworkList>> {
+    admin_only(&caller)?;
+    networks::list(&app, &accept_languages(&headers)).await.map(Json).map_err(network_failure)
+}
+
+/// Turns one private network on or off for the clients of the station; the answer is what it is now.
+async fn write_network(
+    State(app): AppState,
+    Extension(caller): Extension<Caller>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    body: Result<Bytes, BytesRejection>,
+) -> ApiResult<Json<verso_api::Network>> {
+    admin_only(&caller)?;
+    let id = station_id(&id)?;
+    let UpdateNetwork { enabled } = parse_json(body)?;
+    networks::set(&app, id, enabled, &accept_languages(&headers)).await.map(Json).map_err(network_failure)
+}
+
+/// Without a driver there are no private networks to speak of, and that is said in its own words.
+fn network_failure(failure: station::Failure) -> ApiError {
+    match failure {
+        station::Failure::Unavailable => ApiError::new(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "networks_unavailable",
+            "The station has no network driver: set VERSO_NETWORK_DRIVER in its server.env and restart it",
+        ),
+        other => station_error(other, true),
+    }
 }
 
 /// A year between checks, a week of quiet: past that a value is a mistake.

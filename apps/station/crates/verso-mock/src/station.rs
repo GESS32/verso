@@ -4,6 +4,7 @@
 use std::sync::Mutex;
 
 use serde_json::json;
+use verso_api::NetworkState;
 use verso_station::station::{Driver, Pending, Reply};
 
 pub struct Sim {
@@ -18,6 +19,8 @@ struct State {
     desktop: bool,
     /// The `busy` scenario: a task queue holds the GPU.
     busy: bool,
+    /// What `networks` reports for the one private network of the mock.
+    network_state: NetworkState,
     /// The chat engine's version, and when it was last checked for an update (`update-check`).
     chat_version: &'static str,
     checked_at: Option<String>,
@@ -28,6 +31,24 @@ const POWER_OFF: &str = "power off the station? Confirm to go on";
 const NEWER: &str = "1.5.0";
 /// What the station says before it stops the chat engine; the other engines have no such text.
 const STOP_CHAT: &str = "Answers of the chat model in progress are cut off";
+
+/// The one private network the mock's driver knows, and how the station is reached in it.
+pub(crate) const NETWORK_ID: &str = "tailscale";
+const NETWORK_ADDRESS: &str = "100.101.102.103";
+const NETWORK_NAME: &str = "station.example.ts.net";
+const NETWORK_HINT: &str = "Turn on Tailscale on this device, signed in to the same account";
+/// The same hint in Russian, as the other translated strings of the mock (cyrillic-ok).
+const NETWORK_HINT_RU: &str = "Включите Tailscale на этом устройстве и войдите в тот же аккаунт"; // cyrillic-ok
+
+/// What is wrong on the station, in words a person acts on; `None` while all is well.
+fn network_detail(state: NetworkState) -> Option<&'static str> {
+    match state {
+        NetworkState::Down => Some("Tailscale is turned off on this computer: run `tailscale up` there"),
+        NetworkState::SignedOut => Some("Tailscale waits for a sign-in: run `tailscale up` on this computer"),
+        NetworkState::Missing => Some("Tailscale is not installed on this computer"),
+        NetworkState::Up | NetworkState::Unknown => None,
+    }
+}
 
 /// ID, title, kind and presets (ID, title).
 type EngineSpec = (&'static str, &'static str, &'static str, &'static [(&'static str, &'static str)]);
@@ -46,6 +67,7 @@ impl Default for Sim {
                 added: vec![],
                 desktop: false,
                 busy: false,
+                network_state: NetworkState::Up,
                 chat_version: "1.4.0",
                 checked_at: None,
             }),
@@ -56,6 +78,11 @@ impl Default for Sim {
 impl Sim {
     pub fn reset(&self, busy: bool) {
         *self.state.lock().unwrap() = State { busy, ..Self::default().state.into_inner().unwrap() };
+    }
+
+    /// What `networks` reports from now on, as `/_mock/networks/{network_id}` sets it.
+    pub fn set_network_state(&self, state: NetworkState) {
+        self.state.lock().unwrap().network_state = state;
     }
 
     fn answer(&self, args: &[String]) -> Reply {
@@ -163,6 +190,19 @@ impl Sim {
                 "poweroff" => return refuse(1, "the mock station does not power off".into()),
                 other => return refuse(4, format!("unknown action: {other}")),
             },
+            // The one private network: only an `up` one has addresses and a name, the rest say what to do.
+            "networks" => {
+                let up = state.network_state == NetworkState::Up;
+                let networks = json!({ "networks": [json!({
+                    "network_id": NETWORK_ID, "title": "Tailscale", "state": state.network_state,
+                    "detail": network_detail(state.network_state),
+                    "addresses": if up { vec![NETWORK_ADDRESS] } else { vec![] },
+                    "names": if up { vec![NETWORK_NAME] } else { vec![] },
+                    "hint": NETWORK_HINT,
+                    "hints": { "ru": NETWORK_HINT_RU },
+                })] });
+                return Reply { code: 0, stdout: networks.to_string().into_bytes(), stderr: String::new() };
+            }
             "engine-templates" => {
                 let templates = json!({ "templates": [{
                     "template_id": "service", "title": "User service", "detail": "A systemd service of this user",
@@ -346,5 +386,23 @@ mod tests {
         let after = update(&sim);
         assert_eq!((after.current.as_deref(), after.available), (Some(NEWER), None));
         assert_eq!(run(&sim, "update images").code, 4);
+    }
+
+    #[test]
+    fn the_driver_offers_one_private_network_and_it_can_go_down() {
+        let sim = Sim::default();
+        let answer = |sim: &Sim| {
+            let reply = run(sim, "networks").stdout;
+            serde_json::from_slice::<verso_api::DriverNetworks>(&reply).unwrap()
+        };
+        let up = answer(&sim).networks.into_iter().next().unwrap();
+        assert_eq!((up.network_id.as_str(), up.state), (NETWORK_ID, NetworkState::Up));
+        assert_eq!(up.addresses, vec![NETWORK_ADDRESS.to_owned()]);
+        assert_eq!(up.names, vec![NETWORK_NAME.to_owned()]);
+        assert_eq!(up.hint.as_deref(), Some(NETWORK_HINT));
+        sim.set_network_state(NetworkState::SignedOut);
+        let out = answer(&sim).networks.into_iter().next().unwrap();
+        assert!(out.addresses.is_empty() && out.names.is_empty(), "no address while it is not up");
+        assert!(out.detail.is_some(), "and a reason in English");
     }
 }

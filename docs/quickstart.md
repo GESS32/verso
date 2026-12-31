@@ -147,11 +147,27 @@ Do not forward it to the internet.
 
 The device checks the fingerprint before sending the code and gets its own token. `verso devices list` shows paired
 devices. `verso devices revoke DEVICE_ID` cuts off access immediately and cancels the unfinished jobs of that device.
+[The devices it added](cli.md#devices-and-permissions) lose access with it.
 
-To connect from outside your home, add a Tailscale or other private address in `server.env` and restart the station.
-For example, `VERSO_LISTEN_HTTPS=192.168.1.10:8443,100.101.102.103:8443` keeps both addresses.
-While the old address still works, Deck learns the new one automatically. In Verso CLI, run
-`verso profile refresh NAME` with your profile name before retiring the old address.
+### Away from home
+
+A private network, such as Tailscale, is a second way to reach the station. The owner turns it on on the
+station itself, with its administrator token: `verso station network tailscale on`, or the switch in
+**Settings → Network** in the window. There is no restart and nothing to add to `server.env`. Tailscale must be
+installed, on and signed in on the station and on the device; Verso neither installs it nor signs it in. To close
+the address again, run `verso station network tailscale off`: the station stops listening on it and cuts its
+connections at once.
+
+It works without an address at home too: a device in the private network can be paired through it alone.
+The key and the device tokens stay the same, so a paired device needs no new pairing; it learns the new address the
+next time it reaches the station by an address it already has: Verso Deck does it by itself, in Verso CLI run
+`verso profile refresh NAME`. A new device gets the address in the pairing code and forgets it when the network is
+turned off. The port is the one of the first `VERSO_LISTEN_HTTPS`, or 8443 without one, and the firewall of the
+station must let that port in on the interface of the private network.
+
+The addresses you set in `VERSO_LISTEN_HTTPS` stay open whatever the switch says, and `[::]` covers the private network
+too. For another private network that Verso does not know, add its address in `server.env` and restart the station, as
+before: for example, `VERSO_LISTEN_HTTPS=192.168.1.10:8443,100.101.102.103:8443` keeps both addresses.
 
 ## After setup
 

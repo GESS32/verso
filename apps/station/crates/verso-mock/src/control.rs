@@ -1,4 +1,5 @@
-//! The `/_mock` routes: reset, injected faults, the request log and overridden fields. The server has none of these.
+//! The `/_mock` routes: reset, injected faults, the request log, overridden fields and the state of a private
+//! network. The server has none of these.
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::AtomicBool;
@@ -16,7 +17,7 @@ use futures_util::StreamExt;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
-use verso_api::Problem;
+use verso_api::{NetworkState, Problem};
 use verso_station::{App, db, http};
 
 use crate::scenario::{self, Scenario};
@@ -121,6 +122,7 @@ pub fn router(mock: Arc<Mock>) -> Router {
         .route("/_mock/requests", get(list_requests))
         .route("/_mock/runs/{id}", patch(patch_run))
         .route("/_mock/batches/{id}", patch(patch_batch))
+        .route("/_mock/networks/{network_id}", patch(patch_network))
         .with_state(mock.clone());
     http::router(mock.app.clone()).layer(middleware::from_fn_with_state(mock, intercept)).merge(control)
 }
@@ -212,6 +214,29 @@ async fn patch_batch(State(mock): State<Arc<Mock>>, Path(id): Path<String>, body
     let key = id.clone();
     let batch = mock.app.db.call(move |c| db::get_batch(c, &key)).await.map_err(internal)?;
     set_patch(&mock, id, batch, &body)
+}
+
+/// `{"state": "up|down|signed_out|missing"}`: what the driver reports for the one network it knows, as when the
+/// network really changes on the station. The loop looks again at once, so an address is dropped or opened at once.
+async fn patch_network(State(mock): State<Arc<Mock>>, Path(id): Path<String>, body: Bytes) -> Reply {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Change {
+        state: String,
+    }
+    if id != crate::station::NETWORK_ID {
+        return Err(problem(StatusCode::NOT_FOUND, "not_found", "Resource not found"));
+    }
+    let wanted = match parse::<Change>(&body)?.state.as_str() {
+        "up" => NetworkState::Up,
+        "down" => NetworkState::Down,
+        "signed_out" => NetworkState::SignedOut,
+        "missing" => NetworkState::Missing,
+        other => return Err(invalid(format!("state must be up, down, signed_out or missing: {other}"))),
+    };
+    mock.station.set_network_state(wanted);
+    mock.app.networks.wake();
+    Ok(Json(json!({ "network_id": id, "state": wanted })))
 }
 
 /// Replaces the previous overrides of this resource; an empty object removes them.

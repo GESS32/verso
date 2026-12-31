@@ -1020,6 +1020,122 @@ def settings_ui():
     import limits
     assert st.limits == limits.DEFAULTS and not back[0].get_visible(), st.limits
 
+NETS = [{"network_id": "ts", "title": "Tailnet", "enabled": True, "state": "up",
+         "detail": "the key is about to expire", "urls": ["https://pc.ts.net:8443"], "by_settings": []},
+        {"network_id": "home", "title": "Home", "enabled": False, "state": "down",
+         "urls": [], "by_settings": ["https://192.168.1.10:8443"]},
+        {"network_id": "gone", "title": "Nowhere", "enabled": False, "state": "missing",
+         "detail": "install tailscale on the station", "urls": [], "by_settings": []}]
+BASE = {"status": {}, "stats": {}, "runs": {"runs": []}, "tools": {"tools": []},
+        "station": {}, "devices": {"devices": []}}
+
+
+def network_reads():
+    """The private networks are read only while their part of Settings is open — every such read runs a
+    program on the station — the section it is read at once, and a failed answer keeps the last one."""
+    import io, json
+    asked, broken, answer = [], [False], {"networks": NETS}
+    def verso(path, **_k):
+        return {"runs": []} if "/runs" in path else {}
+    def verso_open(path, **_k):
+        if path != "/admin/networks":
+            raise OSError
+        asked.append(path)
+        if broken[0]:
+            raise OSError
+        return io.BytesIO(json.dumps(answer).encode())
+    class Idle:
+        idle_add = staticmethod(lambda fn, *a: fn(*a))
+    st = station.Station(ui=False)
+    st.h = {**station.shared(), "verso": verso, "verso_open": verso_open}
+    st.GLib = Idle()
+    st.files.read = st.journals.read = lambda fresh=False: None
+    st.tasks.look = st.side_count_update = st.refresh_live = st.maybe_switch = lambda *a, **k: None
+    st.render, st.status = lambda: None, types.SimpleNamespace(set_text=lambda _t: None)
+    st.selected, st.section = "overview", "Network"
+    st.poll(); assert asked == [], asked                      # another page is open
+    st.selected = "settings"
+    st.poll(); assert asked == ["/admin/networks"] and st.data["networks"] == answer
+    st.selected, st.section = "settings", "Engines"
+    st.poll(); assert len(asked) == 1, asked
+    broken[0] = True
+    st.selected, st.section = "settings", "Network"
+    st.poll(); assert len(asked) == 2 and st.data["networks"] == answer and st.data["networks_error"]
+    broken[0] = False
+    st.selected, st.section = "settings", "Engines"
+    del asked[:]
+    st.set_section("Network"); assert asked == ["/admin/networks"], asked     # chosen: read at once
+    del asked[:]
+    st.set_section("General")
+    assert asked == [] and "networks_error" not in st.data and st.data["networks"] == answer
+
+
+def network_ui():
+    """--ui: Network in Settings — a row for an installed network and none for a missing one, one PATCH on a
+    real change, a refusal puts the switch back, and a redraw with another value sends nothing at all."""
+    from gi.repository import Adw, Gtk
+    class Mock(station.Station):
+        def poll(self, fresh=False): return False
+    st = Mock(application(), ui=True)
+    st.h = dict(st.h)
+    def never(*a, **k):
+        raise AssertionError("nothing of the networks is read here: the test sets what the server holds")
+    st.h["verso_open"] = never
+    st.apply({**BASE, "networks": {"networks": NETS}})
+    st.win.present()
+    st.select("settings")
+    st.set_section("Network")
+    settle(st)
+    page = st.pages["settings"]
+    texts = lambda: [w.get_text() for w in found(page, Gtk.Label)]
+    rows = {r.get_title(): r for r in found(page, Adw.SwitchRow)}
+    assert set(rows) == {"Tailnet", "Home"}, list(rows)        # the missing one has no switch
+    assert rows["Tailnet"].get_active() and not rows["Home"].get_active()
+    assert not rows["Home"].get_use_markup() and not rows["Tailnet"].get_use_markup()
+    assert rows["Tailnet"].get_subtitle() == "the key is about to expire"     # as a program said it
+    assert rows["Home"].get_subtitle() == st.tr("Off"), rows["Home"].get_subtitle()
+    assert "https://pc.ts.net:8443" in texts(), texts()
+    line = next(t for t in texts() if "VERSO_LISTEN_HTTPS" in t)     # named for an off network too
+    assert "https://192.168.1.10:8443" in line, line
+    copied = []
+    st.copy_text = copied.append
+    next(b for b in found(page, Gtk.Button) if b.get_label() == st.tr("Copy")).emit("clicked")
+    assert copied == ["https://pc.ts.net:8443"], copied
+    sent = []
+    st.admin_call = lambda path, method, body=None, ok="", done="": sent.append((path, method, body))
+    rows["Home"].set_active(True)
+    assert sent == [("/admin/networks/home", "PATCH", {"enabled": True})], sent
+    rows["Home"].set_active(True); rows["Tailnet"].set_active(True)
+    assert len(sent) == 1, sent                            # the very same value is no change
+    del st.admin_call
+    st.admin_done(500, {"detail": "no"}, "")               # refused: the server has the last word
+    settle(st)
+    page = st.pages["settings"]
+    assert st.busy is None and not next(r for r in found(page, Adw.SwitchRow)
+                                       if r.get_title() == "Home").get_active()
+    st.admin_call = lambda path, method, body=None, ok="", done="": sent.append((path, method, body))
+    before = list(sent)
+    st.apply({**st.data, "networks": {"networks": [{**NETS[1], "enabled": True, "state": "up",
+                                                    "urls": ["https://10.0.0.5:8443"]}]}})
+    settle(st)
+    assert sent == before, sent                           # drawn again with another value: nothing sent
+    st.apply({**st.data, "networks": {"networks": [NETS[2]]}})
+    settle(st)
+    assert not found(st.pages["settings"], Adw.SwitchRow)
+    assert "install tailscale on the station" in texts(), texts()
+    st.apply({**st.data, "networks": {"networks": []}})
+    settle(st)
+    assert st.tr("This station knows no private networks") in texts(), texts()
+    st.data.pop("networks", None)         # the last answer is kept on purpose: take it out to see the page as it is before any answer
+    st.apply(BASE)
+    settle(st)
+    assert st.tr("Loading\u2026") in texts(), texts()
+    st.apply({**BASE, "networks_error": True})
+    settle(st)
+    assert st.tr("Network settings are not available on this station") in texts(), texts()
+    st.win.close()
+
+
 def shots(d):
     """--shots: every view of a mock station, at three sizes in both themes, drawn into `d` as
     PNGs — the window must keep the size it was given. With VERSO_WIDE_SHOTS=1 the gallery is
@@ -2315,6 +2431,23 @@ def devices_ui():
     assert len(sent) == 1 and asked[0][1] and "<Old> Name" in asked[0][0]      # plainly asked for
     asked[0][2]()
     assert sent[-1] == ("/admin/devices/d%201", "DELETE", None)
+    # who added a device is said in its row, and what goes with a device is said before it goes
+    chain = [{**one_device, "device_id": "d1", "name": "Boss"},
+             {**one_device, "device_id": "d2", "name": "<Aide>", "added_by": "d1"},
+             {**one_device, "device_id": "d3", "name": "Third", "added_by": "d2"},
+             {**one_device, "device_id": "d4", "name": "Orphan", "added_by": "gone"}]
+    assert [d["name"] for d in devices.added_by(chain, chain[0])] == ["<Aide>", "Third"]
+    assert devices.added_by(chain, chain[2]) == [] == devices.added_by([one_device], one_device)
+    st.apply({**base, "devices": {"devices": chain}})
+    says = [r.get_subtitle() for r in found(page, Adw.ActionRow)]
+    by = lambda name: st.tr("added by {name}", name=name)
+    assert by("Boss") in says[1] and by("<Aide>") in says[2] and by("") not in says[0] + says[3], says
+    devices.revoke(st, chain[0])
+    assert "<Aide>, Third" in asked[-1][0]
+    devices.revoke(st, chain[2])
+    assert st.tr("Devices it added are removed with it: {names}.", names="")[:20] not in asked[-1][0]
+    st.apply({**base, "devices": {"devices": [one_device]}})
+    row = found(page, Adw.ActionRow)[0]
     # another use of the device that reads the same does not draw the page again
     st.apply({**base, "devices": {"devices": [{**one_device, "last_used_at": ago(7290)}]}})
     assert found(page, Adw.ActionRow)[0] is row
@@ -4217,12 +4350,13 @@ def raw_body():
 
 
 CORE = (core, files_view, monitoring_math, actions, downloads, run_guards, cut_answer, merged_runs, task_words,
-        deferred, tools_read, station_reads, journal_walk, insights_math, theme_persist, thumbs, list_reads,
-        journal_reads, journal_clear, side_counts, copies, raw_body)
+        deferred, tools_read, station_reads, network_reads, journal_walk, insights_math, theme_persist, thumbs,
+        list_reads, journal_reads, journal_clear, side_counts, copies, raw_body)
 UI = (ui, needs_ui, overview_ui, frame_ui, wide, monitoring_ui, engines_ui, actions_ui, settings_ui, files_mock,
       limits_ui, files_paging, files_controls, quick_pick, viewer_ui, gallery_geometry, selection_ui, tasks_pick,
       tasks_ui, tasks_live, pick_bar, storage_ui, devices_ui, pairing_ui, permissions_ui, denials_ui,
-      package_updates_ui, insights_ui, updates_ui, tools_ui, launch_ui, pipelines_ui, estimates_ui, language_switch)
+      package_updates_ui, insights_ui, updates_ui, tools_ui, launch_ui, pipelines_ui, estimates_ui, language_switch,
+      network_ui)
 
 
 if __name__ == "__main__":

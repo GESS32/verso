@@ -130,6 +130,33 @@ CODE=$(api chief admin/pairings -X POST -d '{"name": "heir"}' | jq -r .code); [ 
 verso devices revoke "$CHIEF" >/dev/null; [ "$(redeem "$CODE")" = 404 ] || bad "the code of a revoked device still works"
 ok "a pairing code does not outlive the device that made it"
 
+# A device goes with those it added: whoever took it may have left a spare one.
+status() { curl -sk -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $1" "$URL/api/v1/me"; }
+id_of() { verso devices list --json | jq -r --arg n "$1" '.devices[] | select(.name == $n) | .device_id'; }
+chain() {   # boss adds aide, aide pairs third by a code
+    verso devices add boss --role admin 2>/dev/null >boss.token; BOSS=$(id_of boss)
+    api boss admin/devices -X POST -d '{"name": "aide", "role": "admin"}' | jq -r .token >aide.token
+    CODE=$(api aide admin/pairings -X POST -d '{"name": "third", "role": "admin"}' | jq -r .code)
+    curl -sk -X POST -d "{\"code\": \"$CODE\"}" "$URL/api/v1/pairings/redeem" | jq -r .token >third.token
+}
+all() { echo "$(status "$(cat boss.token)") $(status "$(cat aide.token)") $(status "$(cat third.token)")"; }
+chain; [ "$(all)" = "200 200 200" ] || bad "the chain of devices"
+verso devices list >out; grep -q " aide .*added by: boss$" out && grep -q " third .*added by: aide$" out || bad "who added a device"
+[ "$(api boss "admin/devices/$BOSS?keep_added=true" -o /dev/null -w '%{http_code}' -X DELETE)" = 403 ] || bad "a device kept its spare one"
+verso devices edit "$(id_of third)" --allow tools.trust >/dev/null
+[ "$(api boss "admin/devices/$BOSS" -o /dev/null -w '%{http_code}' -X DELETE)" = 403 ] && [ "$(all)" = "200 200 200" ] ||
+    bad "a stronger device revoked with the one that added it, or only a part of them"
+verso devices edit "$BOSS" --deny stats >/dev/null 2>err; grep -q "keep their permissions (1)" err || bad "no word on the devices it added"
+verso devices revoke "$BOSS" >out; [ "$(all)" = "401 401 401" ] || bad "a device outlived the one that added it: $(all)"
+[ "$(grep -c ", added by it$" out)" = 2 ] || bad "the devices revoked with it are not named"
+chain; [ "$(api boss "admin/devices/$BOSS" -X DELETE | jq -r '.name, .also_revoked[].name' | xargs)" = "boss aide third" ] &&
+    [ "$(all)" = "401 401 401" ] || bad "revoked over the network"
+chain; verso devices revoke "$BOSS" --keep-added >out
+[ "$(all)" = "401 200 200" ] && [ "$(wc -l <out)" = 1 ] || bad "--keep-added"
+verso devices list >out; ! grep -q " aide .*added by" out || bad "added by a device that is gone"
+verso devices revoke "$(id_of aide)" >/dev/null; [ "$(all)" = "401 401 401" ] || bad "the rest of the chain"
+ok "a device is revoked with those it added, all or none; only the station's administrator keeps them"
+
 cp data/token file.token; cp data/admin-token file-admin.token
 for t in file file-admin; do [ "$(api $t status -o /dev/null -w '%{http_code}')" = 401 ] || bad "$t token works from the network"; done
 code 0 verso status; code 0 verso devices list
@@ -215,3 +242,131 @@ start data --listen-https "$IP:8443" --tls-cert own.crt --tls-key own.key
 [ "$(printed)" = "sha256:$(openssl x509 -in own.crt -pubkey -noout | openssl pkey -pubin -outform der | sha256sum | cut -d' ' -f1)" ] || bad "own certificate"
 on laptop profile add own --url "$URL" --fingerprint "$(printed)" >/dev/null; code 0 on laptop --profile own auth login --with-token <laptop.token; stop
 ok "your own certificate works"
+
+# A private network of the station, turned on and off while it runs. The driver's `tailscale` is a fake here, and it
+# is exported here, so it is in the PATH of everything that follows; no other command of the script names it.
+export PATH="$T/bin:$PATH"; export VERSO_NETWORK_TICK_MS=300
+mkdir -p bin
+cat >tailnet.json <<JSON
+{
+  "BackendState": "Running",
+  "TailscaleIPs": ["$IP"],
+  "Self": { "DNSName": "studio.example.ts.net." },
+  "CurrentTailnet": { "MagicDNSEnabled": true }
+}
+JSON
+cat >bin/tailscale <<SH
+#!/bin/bash
+echo "status --json --peers=false" >>"$T/asked"
+echo "warning: this is no real Tailscale" >&2
+if [ -e "$T/hang" ]; then sleep 60; fi
+cat "$T/tailnet.json"
+SH
+chmod +x bin/tailscale
+# `net GET` and `net PATCH true|false`: the answer in `out`, its status code on the standard output.
+net() {
+    local where=http://127.0.0.1:8795/api/v1/admin/networks
+    local args=(-s -X "$1" -w '%{http_code}' -o out -H "Authorization: Bearer $(cat net/admin-token)")
+    if [ $# -gt 1 ]; then where=$where/tailscale; args+=(-H 'Content-Type: application/json' -d "{\"enabled\": $2}"); fi
+    curl "${args[@]}" "$where"
+}
+me() { curl -s -H "Authorization: Bearer $(cat net/token)" 127.0.0.1:8795/api/v1/me; }
+# Whether $URL answers within a few seconds: `opens` waits for it to answer, `closes` for it to stop answering.
+opens() { for _ in $(seq 25); do curl -fsk -m 2 $URL/health >/dev/null && return 0; sleep 0.2; done; return 1; }
+closes() { for _ in $(seq 25); do curl -fsk -m 2 $URL/health >/dev/null || return 0; sleep 0.2; done; return 1; }
+
+start net
+sleep 1
+[ ! -e asked ] || bad "the driver was asked while the network is off"
+[ ! -e net/tls-key.pem ] || bad "a key was made while the network is off"
+! curl -sk -m 2 $URL/health >/dev/null || bad "$URL answers while the network is off"
+me | jq -e '.networks == []' >/dev/null || bad "a network on loopback while it is off"
+[ "$(net GET)" = 200 ] || bad "GET of the networks: $(cat out)"
+[ "$(jq -r '.networks[] | "\(.network_id) \(.enabled) \(.state)"' out)" = "tailscale false up" ] || bad "not listed as off and up"
+curl -s -H "Authorization: Bearer $(cat net/admin-token)" 127.0.0.1:8795/api/v1/capabilities |
+    jq -e '.features | index("networks") != null' >/dev/null || bad "no networks in the capabilities"
+ok "off by default: the driver is not asked, no key is made and no address answers"
+
+[ "$(net PATCH true)" = 200 ] || bad "turning it on: $(cat out)"
+jq -e '.enabled == true and .state == "up"' out >/dev/null || bad "it is not on"
+[ "$(jq -c .urls out)" = "[\"https://studio.example.ts.net:8443\",\"$URL\"]" ] || bad "the addresses: $(jq -c .urls out)"
+opens || bad "$URL does not answer once the network is on"
+NETKEY="sha256:$(openssl pkey -in net/tls-key.pem -pubout -outform der 2>/dev/null | sha256sum | cut -d' ' -f1)"
+# This server is another one than the one of the `local` profile: its own profile, with the tokens of net/.
+verso profile add net --url http://127.0.0.1:8795 --token-file net/token --admin-token-file net/admin-token >/dev/null
+verso --profile net devices pair netphone >net.code 2>hint; grep -q "address $URL" hint || bad "the pairing code has no address"
+verso --profile net devices add netclient >netclient.token 2>hint
+grep -q -- "--url $URL --fingerprint $NETKEY" hint || bad "a new device is not told of the address of the network"
+mkdir netc; on netc profile add home --url "$URL" --fingerprint "$NETKEY" >/dev/null
+code 0 on netc auth login --with-token <netclient.token; code 0 on netc status
+for lang in en ru; do
+    curl -sk -H "Authorization: Bearer $(cat netclient.token)" -H "Accept-Language: $lang" $URL/api/v1/me >out
+    jq -e '.networks | length == 1 and .[0].network_id == "tailscale" and (.[0].hint | length) > 0' out >/dev/null ||
+        bad "no network with a hint in /me"
+    if [ "$lang" = en ]; then HINT=$(jq -r '.networks[0].hint' out);
+    elif [ "$(jq -r '.networks[0].hint' out)" = "$HINT" ]; then bad "the hint is the same in every language"; fi
+done
+for t in token admin-token; do
+    [ "$(curl -sk -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $(cat net/$t)" $URL/api/v1/me)" = 401 ] ||
+        bad "net/$t works on the network"
+done
+verso --profile net devices add netadmin --role admin >netadmin.token 2>/dev/null
+[ "$(curl -sk -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $(cat netadmin.token)" "$URL/api/v1/admin/networks")" = 403 ] ||
+    bad "a device lists the networks over the network"
+[ "$(curl -sk -o /dev/null -w '%{http_code}' -X PATCH -H 'Content-Type: application/json' -d '{"enabled": false}' -H "Authorization: Bearer $(cat netadmin.token)" "$URL/api/v1/admin/networks/tailscale")" = 403 ] ||
+    bad "a device turns the network over the network"
+net GET >/dev/null; jq -e '.networks[0].enabled == true' out >/dev/null || bad "the switch moved over the network"
+ok "on: the address of the network answers, the code and a device carry it, the server's files and a device do not"
+
+# The same switch from the CLI: the profile above carries the administrator token of this server.
+code 0 verso --profile net --json station network
+[ "$(jq -r '.networks[0].enabled' out)" = true ] || bad "the CLI does not see the switch"
+code 0 verso --profile net --json station network tailscale off
+[ "$(jq -r '.enabled' out)" = false ] || bad "turning it off with the CLI: $(cat out)"
+me | jq -e '.networks == []' >/dev/null || bad "the entry stays after the CLI turned it off"
+code 2 verso --profile net station network nope
+code 0 verso --profile net station network tailscale on
+grep -q "on, connected" out && grep -q "address $URL" out || bad "the CLI does not print the address: $(cat out)"
+opens || bad "$URL does not answer once the CLI turned it on"
+ok "the CLI reaches the same switch: the list, on, off, and an unknown ID exits 2"
+
+# The network itself goes down and up while this server runs, with no restart: the station must notice by itself.
+sed -i 's/"Running"/"Stopped"/' tailnet.json
+closes || bad "$URL still answers after the station left the network"
+me | jq -e '.networks | length == 1 and .[0].addresses == []' >/dev/null || bad "the entry kept its address when the network went down"
+sed -i 's/"Stopped"/"Running"/' tailnet.json
+opens || bad "$URL did not answer again when the network came back"
+ok "the address follows the network while the server runs, with no restart"
+
+(curl -skN -m 10 -o /dev/null -H "Authorization: Bearer $(cat netclient.token)" "$URL/api/v1/stats/stream" || true) & STREAM=$!
+sleep 1; touch hang; SECONDS=0
+[ "$(net PATCH false)" = 200 ] || bad "turning it off: $(cat out)"
+[ $SECONDS -lt 3 ] || bad "turning it off took $SECONDS s while the driver hung"
+! curl -sk -m 2 $URL/health >/dev/null || bad "$URL answers after it is off"
+me | jq -e '.networks == []' >/dev/null || bad "the entry stays on loopback after it is off"
+curl -f -m 2 127.0.0.1:8795/health >/dev/null || bad "the station itself stopped answering"
+wait $STREAM; [ $SECONDS -lt 3 ] || bad "the stream went on for $SECONDS s"
+rm hang
+ok "off at once and a hung driver waits for nothing: the address closes, the stream ends, the station stays up"
+
+net PATCH true >/dev/null || bad "it did not turn on again"
+stop; start net
+opens || bad "$URL does not answer after a restart with it on"
+sed -i 's/"Running"/"Stopped"/' tailnet.json
+closes || bad "the address stayed after the station left the network"
+me | jq -e '.networks | length == 1 and .[0].addresses == []' >/dev/null || bad "the entry lost its address"
+sed -i 's/"Stopped"/"Running"/' tailnet.json
+opens || bad "the address did not come back"
+net PATCH false >/dev/null || bad "it did not turn off"
+stop; start net; sleep 1
+! curl -sk -m 2 $URL/health >/dev/null || bad "it came back after a restart with it off"
+stop; start net --listen-https "$IP:8443"
+net GET >/dev/null || bad "GET with the address of the settings"
+[ "$(jq -r '.networks[0].by_settings | join(",")' out)" = "$IP:8443" ] || bad "the address of the settings is not named"
+curl -fsk -m 2 $URL/health >/dev/null || bad "the address of the settings does not answer while it is off"
+net PATCH true >/dev/null || bad "turning it on with the address of the settings"
+curl -fsk -m 2 $URL/health >/dev/null || bad "the address of the settings stopped when it was turned on"
+net PATCH false >/dev/null || bad "turning it off with the address of the settings"
+curl -fsk -m 2 $URL/health >/dev/null || bad "the address of the settings stopped when it was turned off"
+stop
+ok "the choice survives a restart, the address follows the network, and the address of the settings stays"

@@ -53,6 +53,8 @@ A **profile** is a saved connection. The first one is used by default, except on
 `verso profile use NAME` chooses another usual one, `--profile NAME` or `VERSO_PROFILE` one for a single command. One
 station may have several addresses, for example at home and in a private network: repeat `--url`, or let
 `verso profile refresh` add the ones the station reports. Do that while an old address still works.
+The same command also forgets the addresses of a private network the station no longer lists; the ones you typed by
+hand stay.
 
 Profiles are in `~/.config/verso/config.json`, the tokens next to it in files that only you can read. `VERSO_CONFIG`
 names another settings file.
@@ -138,6 +140,7 @@ verso station update ENGINE               # install the new version of an engine
 verso station add comfyui                 # add an engine installed there; without a name — what can be added
 verso station remove ENGINE               # take an added engine off
 verso station auto-update on              # let the station update its engines by itself, once it is idle
+verso station network                     # the private networks, such as Tailscale; ID on turns one on
 ```
 
 Engines share one GPU, so starting one may stop another together with its work. `verso` does not do that on its own. It
@@ -190,6 +193,10 @@ devices and engines. With `--allow` and no `--role`, the device gets only what y
 | `tools.trust` | managing tools that run without the sandbox; only the station's own administrator can give it |
 | `devices.manage` | adding and revoking devices |
 | `tools.deny:PATTERN` | nothing: it takes these tools away, whatever else is allowed |
+
+Revoking a device also revokes the devices it added, and those they added in turn. The answer names them all, and
+`verso devices list` shows who added a device. To leave them, use `verso devices revoke DEVICE_ID --keep-added` on the
+station itself. `verso devices edit` changes one device: those it added keep their permissions.
 
 For a program that cannot pair, `verso devices add NAME` prints a token, once. On the other side,
 `verso auth login --with-token` reads it from stdin, so it does not end up in the shell history.

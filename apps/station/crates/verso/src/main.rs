@@ -28,14 +28,14 @@ use verso_api::{
     ActivateTool, AddEngine, Artifact, Batch, BatchItem, BatchList, BatchStatus, Capabilities, ChatRequestList,
     Confirm, CreateBatch, CreateDevice, CreatePairing, CreatePipeline, CreateRun, CreatedDevice, Device, DeviceList,
     EngineState, EngineSwitchList, EngineTemplate, EngineTemplateList, Estimate, InstalledTool, InstalledToolList,
-    LlmCatalog, LoadList, Me, Pairing, PerfList, Pipeline, PipelineList, PipelineNode, PipelineStatus,
-    PipelineTemplate, PipelineTemplateList, RedeemPairing, ResumePipeline, Run, RunList, RunStatus, ServerStats,
-    StartBatch, StartEngine, Station, Status, Tool, ToolList, ToolLlm, ToolSettings, ToolVersion, UpdateDevice,
-    UpdatePolicy, UpdateToolLlm, UpdateToolSettings,
+    LlmCatalog, LoadList, Me, Network, NetworkList, NetworkState, Pairing, PerfList, Pipeline, PipelineList,
+    PipelineNode, PipelineStatus, PipelineTemplate, PipelineTemplateList, RedeemPairing, ResumePipeline, RevokedDevice,
+    Run, RunList, RunStatus, ServerStats, StartBatch, StartEngine, Station, Status, Tool, ToolList, ToolLlm,
+    ToolSettings, ToolVersion, UpdateDevice, UpdateNetwork, UpdatePolicy, UpdateToolLlm, UpdateToolSettings,
 };
 
 use client::Client;
-use config::{Config, Profile};
+use config::{Config, Learned, Profile};
 
 /// What each exit code means; scripts and agents branch on them. A macro, so that `concat!` can put it into the help.
 macro_rules! exit_codes {
@@ -279,8 +279,13 @@ enum DevicesCommand {
         #[arg(long = "deny", value_name = "PERMISSION")]
         deny: Vec<String>,
     },
-    /// Make the device's token invalid at once
-    Revoke { device_id: String },
+    /// Make the device's token invalid at once, and those of the devices it added
+    Revoke {
+        device_id: String,
+        /// Leave the devices it added; only the station's own administrator can
+        #[arg(long)]
+        keep_added: bool,
+    },
 }
 
 /// What a new device may do: a role, permissions, or a role with more permissions.
@@ -646,6 +651,16 @@ enum StationCommand {
     ///
     /// Only for the administrator of the station, on the station itself. Off by default: new versions are only shown.
     AutoUpdate { state: Option<Switch> },
+    /// Show the private networks devices may reach the station through, such as Tailscale, or turn one on or off
+    ///
+    /// Only for the administrator of the station, on the station itself. Off by default. Verso does not install the
+    /// network's program or sign in to it.
+    Network {
+        /// One of them, as the list names it; without it, every one
+        network_id: Option<String>,
+        /// Turn that network on or off for the devices of the station
+        state: Option<Switch>,
+    },
     /// Add an engine that is installed on the station, such as ComfyUI. Without arguments: what can be added
     ///
     /// Only for the administrator of the station, on the station itself. Nothing is downloaded or started.
@@ -749,6 +764,13 @@ impl Failure {
 
     pub fn with_code(self, code: impl Into<String>) -> Self {
         Self { code: Some(code.into()), ..self }
+    }
+
+    /// The message with `text` on a line of its own after it, such as the hint of a private network.
+    pub fn with_hint_line(mut self, text: &str) -> Self {
+        self.message.push('\n');
+        self.message.push_str(text);
+        self
     }
 }
 
@@ -998,12 +1020,16 @@ async fn execute(cli: Cli) -> Result<(), Failure> {
             let name = config.name(name.as_deref().or(cli.profile.as_deref()))?.to_owned();
             let me: Me = Client::new(&config.select(Some(&name))?, false)?.get(&["me"], &[]).await?;
             config = Config::load()?; // another command may have changed it while the station answered
-            let added = config.learn_addresses(&name, &me.addresses)?;
-            let text = match added.is_empty() {
-                true => format!("profile {name} has every address of the station"),
-                false => added.iter().map(|a| format!("added {a}")).collect::<Vec<_>>().join("\n"),
+            let learned = config.learn(&name, &me.addresses, me.networks.as_deref())?;
+            let text = match (learned.added.is_empty(), learned.forgotten.is_empty()) {
+                (true, true) => format!("profile {name} has every address of the station"),
+                _ => {
+                    let added = learned.added.iter().map(|a| format!("added {a}"));
+                    let forgotten = learned.forgotten.iter().map(|a| format!("removed {a}"));
+                    added.chain(forgotten).collect::<Vec<_>>().join("\n")
+                }
             };
-            print(json, &json!({ "profile": name, "added": added }), text)
+            print(json, &json!({ "profile": name, "added": learned.added, "forgotten": learned.forgotten }), text)
         }
         Command::Profile(command) => profile(command, json),
         Command::Auth(command) => auth(command, cli.profile.as_deref(), json).await,
@@ -1225,7 +1251,7 @@ async fn devices(
         }
         DevicesCommand::List => {
             let list: DeviceList = connect(true)?.get(&["admin", "devices"], &[]).await?;
-            let lines = table(list.devices.iter().map(device_row).collect());
+            let lines = table(list.devices.iter().map(|d| device_row(d, &list.devices)).collect());
             if lines.is_empty() && !json {
                 eprintln!("no paired devices. To connect one: verso devices pair NAME");
             }
@@ -1237,6 +1263,7 @@ async fn devices(
             }
             let client = connect(true)?;
             let list: DeviceList = client.get(&["admin", "devices"], &[]).await?;
+            let added = list.devices.iter().filter(|d| d.added_by.as_ref() == Some(&device_id)).count();
             let device = list.devices.into_iter().find(|d| d.device_id == device_id);
             let device =
                 device.ok_or_else(|| Failure::usage(format!("no device {device_id}")).with_code("not_found"))?;
@@ -1247,11 +1274,19 @@ async fn devices(
             list.extend(Grants::parse(&allow).map_err(Failure::usage)?.iter().cloned());
             let update = UpdateDevice { permissions: Grants::new(list).strings() };
             let device: Device = client.patch(&["admin", "devices", &device_id], &update).await?;
-            print(json, &device, device_line(&device))
+            print(json, &device, device_line(&device))?;
+            if added > 0 {
+                eprintln!("the devices it added keep their permissions ({added}): see verso devices list");
+            }
+            Ok(())
         }
-        DevicesCommand::Revoke { device_id } => {
-            let device: Device = connect(true)?.delete(&["admin", "devices", &device_id]).await?;
-            print(json, &device, format!("revoked {} {}", device.device_id, device.name))
+        DevicesCommand::Revoke { device_id, keep_added } => {
+            let query: &[_] = if keep_added { &[("keep_added", "true")] } else { &[] };
+            let revoked: RevokedDevice = connect(true)?.delete(&["admin", "devices", &device_id], query).await?;
+            let mut lines = vec![format!("revoked {} {}", revoked.device.device_id, revoked.device.name)];
+            let also = revoked.also_revoked.iter();
+            lines.extend(also.map(|d| format!("revoked {} {}, added by it", d.device_id, d.name)));
+            print(json, &revoked, lines.join("\n"))
         }
     }
 }
@@ -1302,7 +1337,7 @@ async fn station(
             let values = given.ok_or_else(|| Failure::usage("the fields are given as NAME=VALUE"))?;
             client()?.change(&["admin", "engines"], &AddEngine { template_id, values }).await?
         }
-        StationCommand::Remove { engine_id } => client()?.delete(&["admin", "engines", &engine_id]).await?,
+        StationCommand::Remove { engine_id } => client()?.delete(&["admin", "engines", &engine_id], &[]).await?,
         StationCommand::AutoUpdate { state } => {
             let mut policy: UpdatePolicy = client()?.get(&["admin", "updates"], &[]).await?;
             if let Some(state) = state {
@@ -1311,6 +1346,40 @@ async fn station(
             }
             return print(json, &policy, policy_text(&policy));
         }
+        // An `on`/`off` names one network, and clap fills the arguments in order, so it is always there.
+        StationCommand::Network { network_id, state: Some(state) } => {
+            let Some(id) = network_id else {
+                return Err(Failure::usage("name a network: verso station network [NETWORK_ID [on|off]]"));
+            };
+            let body = UpdateNetwork { enabled: matches!(state, Switch::On) };
+            let network: Network = client()?.patch(&["admin", "networks", &id], &body).await?;
+            print(json, &network, network_text(&network))?;
+            // On stderr, so that stdout stays the answer alone, and only with an address: with none there is no
+            // address for the devices to learn of yet.
+            if network.enabled && !network.urls.is_empty() && !json {
+                eprintln!("{NETWORK_ON}");
+            }
+            return Ok(());
+        }
+        StationCommand::Network { network_id, state: None } => match network_id {
+            None => {
+                let list: NetworkList = client()?.get(&["admin", "networks"], &[]).await?;
+                let lines: Vec<_> = list.networks.iter().map(network_text).collect();
+                if lines.is_empty() && !json {
+                    eprintln!("the station's program knows no private networks");
+                }
+                return print(json, &list, lines.join("\n\n"));
+            }
+            Some(id) => {
+                let list: NetworkList = client()?.get(&["admin", "networks"], &[]).await?;
+                let network = list
+                    .networks
+                    .into_iter()
+                    .find(|network| network.network_id == id)
+                    .ok_or_else(|| Failure::usage(format!("no private network {id}")).with_code("not_found"))?;
+                return print(json, &network, network_text(&network));
+            }
+        },
     };
     print(json, &station, station_text(&station))
 }
@@ -1422,7 +1491,7 @@ async fn tools(
             if !yes {
                 confirm_removal(&tool_id).await?;
             }
-            let list: InstalledToolList = connect(true)?.delete(&["admin", "tools", namespace, name]).await?;
+            let list: InstalledToolList = connect(true)?.delete(&["admin", "tools", namespace, name], &[]).await?;
             print(json, &list, format!("removed {tool_id}"))
         }
         ToolsCommand::Settings { tool_id, values, reset } => {
@@ -1919,6 +1988,12 @@ async fn doctor(profile_arg: Option<&str>, json: bool) -> Result<(), Failure> {
         }
         checks.push(Check::skipped("api", "no address answered".into()));
         checks.push(Check::skipped("server", "no address answered".into()));
+        // Away from home, the hint of a network the profile knows says what has to be turned on there.
+        for network in &selected.networks {
+            if let Some(hint) = &network.hint {
+                checks.push(Check::skipped(format!("network {}", network.title), hint.clone()));
+            }
+        }
     } else if let Some(client) = &client {
         match client.get::<Me>(&["me"], &[]).await {
             Ok(me) => {
@@ -2005,7 +2080,8 @@ fn profile(command: ProfileCommand, json: bool) -> Result<(), Failure> {
             let (url, more_urls) = (urls[0].clone(), urls[1..].to_vec());
             let token_file = token_file.map(std::path::absolute).transpose()?;
             let admin_token_file = admin_token_file.map(std::path::absolute).transpose()?;
-            config.profiles.insert(name.clone(), Profile { url, more_urls, fingerprint, token_file, admin_token_file });
+            let saved = Profile { url, more_urls, fingerprint, token_file, admin_token_file, networks: vec![] };
+            config.profiles.insert(name.clone(), saved);
             // the only station there is; with one on this machine or another choice, that one stays
             if config.current.is_none() && config.automatic().is_none() {
                 config.current = Some(name.clone());
@@ -2071,7 +2147,7 @@ async fn auth(command: AuthCommand, profile: Option<&str>, json: bool) -> Result
             let me: Me = Client::with_token(&selected, token.clone())?.get(&["me"], &[]).await?;
             config = Config::load()?; // another command may have changed it while the station answered
             config.save_token(&name, &token)?;
-            learned(&config.learn_addresses(&name, &me.addresses)?);
+            tell(&config.learn(&name, &me.addresses, me.networks.as_deref())?);
             format!("signed in to {} as profile {name}", selected.url)
         }
         AuthCommand::Pair { code } => {
@@ -2082,17 +2158,26 @@ async fn auth(command: AuthCommand, profile: Option<&str>, json: bool) -> Result
             config = Config::load()?; // another command may have changed it while the station answered
             config.save_token(&name, &created.token)?;
             let urls = created.https.as_ref().map(|h| h.urls.clone()).unwrap_or_default();
-            learned(&config.learn_addresses(&name, &urls)?);
+            // Redeeming answers no `/me`: ask it once with the new token, so that the addresses are marked at once.
+            // A failure here changes nothing of the pairing, which succeeded all the same.
+            match Client::with_token(&selected, created.token.clone())?.get::<Me>(&["me"], &[]).await {
+                Ok(me) => tell(&config.learn(&name, &me.addresses, me.networks.as_deref())?),
+                Err(_) => tell(&config.learn(&name, &urls, None)?),
+            }
             format!("paired with {} as device {} {}", selected.url, created.device.device_id, created.device.name)
         }
         // Only reads: addresses the profile lacks are named, `profile refresh` adds them.
         AuthCommand::Status => {
             let me: Me = Client::new(&selected, false)?.get(&["me"], &[]).await?;
             let missing = if saved { config.missing_addresses(&name, &me.addresses) } else { vec![] };
+            let obsolete = if saved { config.obsolete_addresses(&name, &me) } else { vec![] };
             for a in &missing {
                 eprintln!(
                     "the station is also reached by {a}, which profile {name} lacks: verso profile refresh {name}"
                 );
+            }
+            for a in &obsolete {
+                eprintln!("the station is no longer reached by {a}: verso profile refresh {name} drops it");
             }
             let who = me
                 .device
@@ -2104,22 +2189,27 @@ async fn auth(command: AuthCommand, profile: Option<&str>, json: bool) -> Result
                 me.permissions.join(" ")
             );
             let value = json!({ "profile": name, "url": selected.url, "authorized": true, "device": me.device,
-                "permissions": me.permissions, "missing_addresses": missing });
+                "permissions": me.permissions, "missing_addresses": missing,
+                "obsolete_addresses": obsolete });
             return print(json, &value, text);
         }
     };
     print(json, &json!({ "profile": name, "url": selected.url, "authorized": true }), text)
 }
 
-/// Tell which addresses of the server a profile has just learned.
-fn learned(addresses: &[String]) {
-    for a in addresses {
-        eprintln!("the station is also reached by {a}: added to the profile");
+/// What a profile has just learned goes to stderr, so that stdout stays the answer alone.
+fn tell(learned: &Learned) {
+    for address in &learned.added {
+        eprintln!("the station is also reached by {address}: added to the profile");
+    }
+    for address in &learned.forgotten {
+        eprintln!("the station is no longer reached by {address}: removed from the profile");
     }
 }
 
-/// A role's name when the permissions are exactly its set, the list otherwise.
-fn device_row(d: &Device) -> Vec<String> {
+/// A role's name when the permissions are exactly its set, the list otherwise; and who added the device, by its name
+/// among `known`.
+fn device_row(d: &Device, known: &[Device]) -> Vec<String> {
     let grants = Grants::parse(&d.permissions).unwrap_or_default();
     let role = [Role::Client, Role::Admin].into_iter().find(|&r| Grants::role(r) == grants);
     let permissions = match role {
@@ -2127,17 +2217,22 @@ fn device_row(d: &Device) -> Vec<String> {
         Some(Role::Client) => "client".into(),
         None => d.permissions.join(" "),
     };
-    vec![
+    let mut row = vec![
         d.device_id.clone(),
         d.name.clone(),
         format!("last used: {}", d.last_used_at.as_deref().unwrap_or("never")),
         permissions,
-    ]
+    ];
+    if let Some(id) = &d.added_by {
+        let by = known.iter().find(|k| &k.device_id == id).map_or(id, |k| &k.name);
+        row.push(format!("added by: {by}"));
+    }
+    row
 }
 
 /// One device as a line, as `devices list` and the single-device answers show it.
 fn device_line(d: &Device) -> String {
-    line(device_row(d))
+    line(device_row(d, &[]))
 }
 
 /// One row as one line: `table` for a single row.
@@ -3386,6 +3481,43 @@ fn policy_text(policy: &UpdatePolicy) -> String {
     text
 }
 
+/// Said once a private network is on: the addresses reach the devices only through what they already have.
+const NETWORK_ON: &str = concat!(
+    "paired devices learn these addresses the next time they reach the station by one they have already; a new one ",
+    "gets them in its pairing code; a firewall on the station must let the port in"
+);
+
+/// One private network in a few lines: the switch and the state, then the addresses, and what is wrong on the station.
+fn network_text(network: &Network) -> String {
+    let switch = if network.enabled { "on" } else { "off" };
+    let mut lines =
+        vec![format!("{}  {}: {switch}, {}", network.network_id, network.title, network_state(network.state))];
+    lines.extend(network.urls.iter().map(|url| format!("  address {url}")));
+    // On and up, but nothing to reach it by yet: the station has not opened the address and tries again.
+    if network.enabled && network.state == NetworkState::Up && network.urls.is_empty() {
+        lines.push("  the address is not open yet: the station keeps trying".into());
+    }
+    lines.extend(network.detail.iter().map(|detail| format!("  {detail}")));
+    if !network.by_settings.is_empty() {
+        lines.push(format!(
+            "  {} of VERSO_LISTEN_HTTPS in server.env stay open whatever this switch says",
+            network.by_settings.join(", ")
+        ));
+    }
+    lines.join("\n")
+}
+
+/// The state of a private network in words.
+fn network_state(state: NetworkState) -> &'static str {
+    match state {
+        NetworkState::Up => "connected",
+        NetworkState::Down => "not connected",
+        NetworkState::SignedOut => "signed out",
+        NetworkState::Missing => "not installed",
+        NetworkState::Unknown => "unknown state",
+    }
+}
+
 fn station_text(station: &Station) -> String {
     let mut lines: Vec<String> = station
         .engines
@@ -3929,5 +4061,45 @@ mod tests {
         assert_eq!(text(None, Some("11:20:00"), None, true), "ends in 1h20m, at the earliest");
         assert_eq!(text(None, Some("09:59:00"), Some(60), false), "takes longer than usual");
         assert_eq!(text(None, None, Some(90), false), "takes 2m");
+    }
+
+    /// One private network as the server sends it, with nothing to say of it.
+    fn private(enabled: bool, state: NetworkState, urls: &[&str]) -> Network {
+        Network {
+            network_id: "tailscale".into(),
+            title: "Tailscale".into(),
+            enabled,
+            state,
+            detail: None,
+            urls: urls.iter().map(|url| (*url).to_owned()).collect(),
+            by_settings: vec![],
+        }
+    }
+
+    #[test]
+    fn a_private_network_shows_the_switch_the_state_and_the_addresses() {
+        let up = private(true, NetworkState::Up, &["https://station.example.ts.net:8443", "https://10.0.0.5:8443"]);
+        let text = network_text(&up);
+        assert_eq!(text.lines().next(), Some("tailscale  Tailscale: on, connected"));
+        assert!(text.contains("  address https://station.example.ts.net:8443"), "{text}");
+        assert!(text.contains("  address https://10.0.0.5:8443"), "{text}");
+        assert!(!text.contains("not open yet"), "{text}");
+        let trying = private(true, NetworkState::Up, &[]);
+        assert!(network_text(&trying).contains("the address is not open yet: the station keeps trying"));
+        for (state, words) in [
+            (NetworkState::Down, "not connected"),
+            (NetworkState::SignedOut, "signed out"),
+            (NetworkState::Missing, "not installed"),
+            (NetworkState::Unknown, "unknown state"),
+        ] {
+            let want = format!("tailscale  Tailscale: off, {words}");
+            assert_eq!(network_text(&private(false, state, &[])).lines().next(), Some(want.as_str()));
+        }
+        let mut told = private(true, NetworkState::Down, &[]);
+        told.detail = Some("Tailscale is turned off on this computer".into());
+        told.by_settings = vec!["192.168.1.10:8443".into()];
+        let text = network_text(&told);
+        assert!(text.contains("  Tailscale is turned off on this computer"), "{text}");
+        assert!(text.contains("  192.168.1.10:8443 of VERSO_LISTEN_HTTPS in server.env stay open"), "{text}");
     }
 }

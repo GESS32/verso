@@ -11,6 +11,7 @@
 //!   DRIVER engine-templates                    JSON `EngineTemplateList`: what can be added on this machine
 //!   DRIVER engine-add TEMPLATE VALUES          add an engine; VALUES is a JSON object of strings
 //!   DRIVER engine-remove ENGINE                forget an added engine
+//!   DRIVER networks                            JSON `DriverNetworks`: the private networks and their addresses
 //!
 //! Exit code 0 is success, 3 a refusal (it would stop other work, or the station is busy; the reason on stderr),
 //! 4 an unknown engine, preset or action; anything else a failure. `--yes` is passed only when the user agreed.
@@ -56,7 +57,8 @@ impl Driver for Command {
             let mut command = tokio::process::Command::new(&program);
             command.args(&args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
             // A reading nobody waits for any more ends with everything it runs. A change is never cut off halfway.
-            let reading = matches!(args.first().map(String::as_str), Some("status" | "load" | "engine-templates"));
+            let reading =
+                matches!(args.first().map(String::as_str), Some("status" | "load" | "engine-templates" | "networks"));
             command.kill_on_drop(reading);
             #[cfg(unix)]
             if reading {
@@ -455,7 +457,7 @@ pub async fn call_driver(app: &App, args: Vec<String>, timeout: Duration) -> Res
     call(driver.as_ref(), args, timeout).await.map(|_| ())
 }
 
-async fn call(driver: &dyn Driver, args: Vec<String>, timeout: Duration) -> Result<Reply, Failure> {
+pub(crate) async fn call(driver: &dyn Driver, args: Vec<String>, timeout: Duration) -> Result<Reply, Failure> {
     let what = args.first().cloned().unwrap_or_default();
     let reply = match tokio::time::timeout(timeout, driver.run(args)).await {
         Err(_) => return Err(Failure::Failed(format!("the station driver did not finish {what} in {timeout:?}"))),

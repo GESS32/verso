@@ -230,7 +230,7 @@ mod tests {
             .flat_map(|table| table.iter().map(|(_, text)| *text))
             .chain(crate::llm::BUILTIN_TITLES.iter().copied())
             .chain(crate::tools::Lack::ALL.map(crate::tools::Lack::text))
-            .chain([crate::templates::TOOL_OFF])
+            .chain([crate::templates::TOOL_OFF, crate::networks::CANNOT_LISTEN])
             .chain(Role::ALL.into_iter().flat_map(role_texts))
             .collect();
         for (language, texts) in TRANSLATIONS.iter() {

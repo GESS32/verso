@@ -34,6 +34,8 @@ pub struct Client {
     /// stopped answering is forgotten, and the next request chooses again.
     base: tokio::sync::Mutex<Option<Url>>,
     token: String,
+    /// What the device needs for each private network the station lists; said after a request no address answered.
+    hints: Vec<String>,
 }
 
 /// How long an address of a server with several may take to answer before another is chosen.
@@ -67,13 +69,16 @@ impl Client {
             fingerprint: profile.fingerprint.clone(),
             token_file: profile.token_file.clone(),
             admin_token_file: profile.admin_token_file.clone(),
+            networks: vec![],
         };
         Self::with_token(&one, String::new())
     }
 
     pub fn with_token(profile: &Profile, token: String) -> Result<Self, Failure> {
         let bases = profile.urls().map(|u| parse_url(u).map_err(Failure::usage)).collect::<Result<_, _>>()?;
-        Self::build(bases, profile.fingerprint.clone(), token, IDLE)
+        let mut client = Self::build(bases, profile.fingerprint.clone(), token, IDLE)?;
+        client.hints = profile.networks.iter().filter_map(|n| n.hint.clone()).collect();
+        Ok(client)
     }
 
     fn build(bases: Vec<Url>, fingerprint: Option<String>, token: String, idle: Duration) -> Result<Self, Failure> {
@@ -87,7 +92,7 @@ impl Client {
                 .use_preconfigured_tls(tls.clone())
         };
         let (http, transfer) = (builder().read_timeout(idle).build()?, builder().build()?);
-        Ok(Self { http, transfer, idle, bases, base: Default::default(), token })
+        Ok(Self { http, transfer, idle, bases, base: Default::default(), token, hints: vec![] })
     }
 
     /// The server as the profile names it: its first address.
@@ -124,7 +129,14 @@ impl Client {
             Ok(response) => check(response).await,
             Err(e) => {
                 *self.base.lock().await = None;
-                Err(e.into())
+                // Only a station that could not be reached at all says what to turn on: an address that answered
+                // too slowly or refused the key needs no network.
+                let unreachable = e.is_connect() && trust::refusal(&e).is_none();
+                let failure = Failure::from(e);
+                Err(match unreachable {
+                    true => self.hints.iter().fold(failure, |f, hint| f.with_hint_line(hint)),
+                    false => failure,
+                })
             }
         }
     }
@@ -253,8 +265,8 @@ impl Client {
         Ok(self.answer(self.request(Method::PATCH, path).await.json(body)).await?.json().await?)
     }
 
-    pub async fn delete<T: DeserializeOwned>(&self, path: &[&str]) -> Result<T, Failure> {
-        Ok(self.answer(self.request(Method::DELETE, path).await).await?.json().await?)
+    pub async fn delete<T: DeserializeOwned>(&self, path: &[&str], query: &[(&str, &str)]) -> Result<T, Failure> {
+        Ok(self.answer(self.request(Method::DELETE, path).await.query(query)).await?.json().await?)
     }
 
     /// A raw request, as `verso api` sends it: the path is the server's own, kept after the base's prefix, so

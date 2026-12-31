@@ -5,6 +5,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use verso_api::{Me, ReachedBy};
 
 use crate::Failure;
 
@@ -29,6 +30,24 @@ pub struct Profile {
     /// The same for the administrator token: it is used only to manage tools.
     #[serde(default)]
     pub admin_token_file: Option<PathBuf>,
+    /// The private networks the station is reached through now, from `networks` of `/me`. Read the way any other
+    /// program writes this file: unknown fields are passed over, not refused.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub networks: Vec<SavedNetwork>,
+}
+
+/// A private network a device reaches the station through, an entry of `networks` of `/me` as the profile keeps it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SavedNetwork {
+    pub network_id: String,
+    pub title: String,
+    /// Empty while the network is on but down for a while; the addresses learned for it before stay in the profile.
+    /// Always written, also empty: Verso Deck writes it so, and the two must not rewrite each other's file.
+    #[serde(default)]
+    pub addresses: Vec<String>,
+    /// What this device needs in the network, shown when no address of the profile answers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hint: Option<String>,
 }
 
 pub fn path() -> PathBuf {
@@ -102,32 +121,34 @@ impl Config {
         if self.current.is_some() { None } else { Profile::local() }
     }
 
-    /// The server's addresses (`/me`, a pairing) that the profile does not have yet and could use. The pinned key
-    /// guards every address alike. A profile without one takes no https address: that one would need a public
-    /// certificate the server does not have.
+    /// The server's addresses (`/me`, a pairing) that the profile does not have yet and could use.
     pub fn missing_addresses(&self, name: &str, addresses: &[String]) -> Vec<String> {
-        let Some(profile) = self.profiles.get(name) else { return vec![] };
-        let mut new: Vec<String> = vec![];
-        for a in addresses {
-            let known = profile.urls().any(|u| same_address(u, a));
-            let usable = profile.fingerprint.is_some() || !a.starts_with("https://");
-            if !known && usable && !new.contains(a) {
-                new.push(a.clone());
-            }
-        }
-        new
+        self.profiles.get(name).map_or_else(Vec::new, |p| missing_from(p, addresses))
     }
 
-    /// Add the missing addresses to the profile and save; returns them.
-    pub fn learn_addresses(&mut self, name: &str, addresses: &[String]) -> anyhow::Result<Vec<String>> {
-        let new = self.missing_addresses(name, addresses);
-        if let Some(profile) = self.profiles.get_mut(name)
-            && !new.is_empty()
-        {
-            profile.more_urls.extend(new.iter().cloned());
+    /// The addresses `learn` would forget, of a private network the station no longer lists. Reads only, so that
+    /// `auth status` can name them.
+    pub fn obsolete_addresses(&self, name: &str, me: &Me) -> Vec<String> {
+        let Some(profile) = self.profiles.get(name) else { return vec![] };
+        let Some(networks) = me.networks.as_deref() else { return vec![] };
+        obsolete(profile, &me.addresses, &saved_networks(profile, networks))
+    }
+
+    /// Take what the station says of the addresses (`/me`) into the profile; `learn_from` does the work and the file
+    /// is written only when it changed something.
+    pub fn learn(
+        &mut self,
+        name: &str,
+        addresses: &[String],
+        networks: Option<&[ReachedBy]>,
+    ) -> anyhow::Result<Learned> {
+        let Some(profile) = self.profiles.get_mut(name) else { return Ok(Learned::default()) };
+        let before = profile.networks.clone();
+        let learned = learn_from(profile, addresses, networks);
+        if !learned.added.is_empty() || !learned.forgotten.is_empty() || profile.networks != before {
             self.save()?;
         }
-        Ok(new)
+        Ok(learned)
     }
 
     pub fn name<'a>(&'a self, name: Option<&'a str>) -> Result<&'a str, Failure> {
@@ -142,6 +163,81 @@ impl Config {
             ))
         })
     }
+}
+
+/// What `learn` changed: the addresses added to the profile and the ones it no longer needs.
+#[derive(Debug, Default, PartialEq)]
+pub struct Learned {
+    pub added: Vec<String>,
+    pub forgotten: Vec<String>,
+}
+
+/// The same without saving, so that the rules can be tested on a profile held in memory.
+fn learn_from(profile: &mut Profile, addresses: &[String], networks: Option<&[ReachedBy]>) -> Learned {
+    let saved = networks.map_or_else(Vec::new, |networks| saved_networks(profile, networks));
+    // Only the addresses of this very answer are added: one saved for a network that is down now came from the
+    // station before, and the user may have taken it out of the profile since.
+    let added = missing_from(profile, addresses);
+    // `None` — an older station that says nothing of networks: they are left as they are and nothing is forgotten.
+    let forgotten = networks.map_or_else(Vec::new, |_| obsolete(profile, addresses, &saved));
+    profile.more_urls.retain(|a| !forgotten.iter().any(|f| same_address(f, a)));
+    profile.more_urls.extend(added.iter().cloned());
+    if networks.is_some() {
+        profile.networks = saved;
+    }
+    Learned { added, forgotten }
+}
+
+/// The told networks as the profile keeps them: an entry with no addresses is a network that is on but down for a
+/// while, so the addresses saved for it stay until the station names another one.
+fn saved_networks(profile: &Profile, networks: &[ReachedBy]) -> Vec<SavedNetwork> {
+    networks
+        .iter()
+        .map(|told| SavedNetwork {
+            network_id: told.network_id.clone(),
+            title: told.title.clone(),
+            addresses: match told.addresses.is_empty() {
+                true => profile
+                    .networks
+                    .iter()
+                    .find(|n| n.network_id == told.network_id)
+                    .map(|n| n.addresses.clone())
+                    .unwrap_or_default(),
+                false => told.addresses.clone(),
+            },
+            hint: told.hint.clone(),
+        })
+        .collect()
+}
+
+/// The addresses a network of the profile claimed and the station no longer claims, which `learn_from` forgets. Only
+/// those go: an address no network ever claimed, such as one typed by hand, is never touched, and the first one stays,
+/// because a profile must have an address to reach the station by.
+fn obsolete(profile: &Profile, addresses: &[String], kept: &[SavedNetwork]) -> Vec<String> {
+    let claimed: Vec<&String> = kept.iter().flat_map(|n| n.addresses.iter()).collect();
+    profile
+        .networks
+        .iter()
+        .flat_map(|n| n.addresses.iter())
+        .filter(|a| !claimed.iter().any(|c| same_address(c, a)))
+        .filter(|a| !addresses.iter().any(|t| same_address(t, a)))
+        .filter(|a| !same_address(a, &profile.url))
+        .cloned()
+        .collect()
+}
+
+/// The addresses the profile does not have yet and could use. The pinned key guards every address alike. A profile
+/// without one takes no https address: that one would need a public certificate the server does not have.
+fn missing_from(profile: &Profile, addresses: &[String]) -> Vec<String> {
+    let mut new: Vec<String> = vec![];
+    for a in addresses {
+        let known = profile.urls().any(|u| same_address(u, a));
+        let usable = profile.fingerprint.is_some() || !a.starts_with("https://");
+        if !known && usable && !new.contains(a) {
+            new.push(a.clone());
+        }
+    }
+    new
 }
 
 /// Two addresses of the same server: loopback hosts are one machine, whatever way it is spelled.
@@ -185,6 +281,7 @@ impl Profile {
             fingerprint: None,
             token_file: Some(token_file),
             admin_token_file: Some(data.join("admin-token")),
+            networks: vec![],
         })
     }
 
@@ -217,12 +314,123 @@ impl Profile {
 
 #[cfg(test)]
 mod tests {
-    use super::same_address;
+    use super::*;
 
     #[test]
     fn loopback_hosts_are_one_address() {
         assert!(same_address("http://localhost:8794", "http://127.0.0.1:8794/"));
         assert!(same_address("http://[::1]:8794", "http://localhost:8794"));
+    }
+
+    fn profile(url: &str, more: &[&str], fingerprint: Option<&str>, networks: Vec<SavedNetwork>) -> Profile {
+        Profile {
+            url: url.to_owned(),
+            more_urls: more.iter().map(|a| (*a).to_owned()).collect(),
+            fingerprint: fingerprint.map(str::to_owned),
+            token_file: None,
+            admin_token_file: None,
+            networks,
+        }
+    }
+
+    /// Addresses as `/me` gives them: `learn_from` takes owned strings.
+    fn said(list: &[&str]) -> Vec<String> {
+        list.iter().map(|a| (*a).to_owned()).collect()
+    }
+
+    fn saved(id: &str, addresses: &[&str]) -> SavedNetwork {
+        SavedNetwork {
+            network_id: id.to_owned(),
+            title: "A network".to_owned(),
+            addresses: said(addresses),
+            hint: None,
+        }
+    }
+
+    fn told(id: &str, addresses: &[&str], hint: Option<&str>) -> ReachedBy {
+        ReachedBy {
+            network_id: id.to_owned(),
+            title: "A network".to_owned(),
+            addresses: said(addresses),
+            hint: hint.map(str::to_owned),
+        }
+    }
+
+    #[test]
+    fn no_networks_told_forgets_nothing_and_leaves_them_alone() {
+        let mut p =
+            profile("http://home:8443", &["https://tailnet"], Some("sha256:x"), vec![saved("n", &["https://old"])]);
+        let learned = learn_from(&mut p, &said(&["http"]), None);
+        assert_eq!(learned.added, said(&["http"]));
+        assert!(learned.forgotten.is_empty(), "a network the station does not name is left alone");
+        assert_eq!(p.networks, vec![saved("n", &["https://old"])]);
+        assert_eq!(p.more_urls, ["https://tailnet", "http"].map(str::to_owned).to_vec());
+    }
+
+    #[test]
+    fn a_network_on_but_down_keeps_the_addresses_saved_for_it() {
+        let mut p =
+            profile("http://home:8443", &["https://down"], Some("sha256:x"), vec![saved("n", &["https://down"])]);
+        let learned = learn_from(
+            &mut p,
+            &said(&["http://home:8443", "https://down"]),
+            Some(&[told("n", &[], Some("Turn it on"))]),
+        );
+        assert!(learned.forgotten.is_empty(), "{:?}", learned.forgotten);
+        assert_eq!(
+            p.networks,
+            vec![SavedNetwork {
+                network_id: "n".into(),
+                title: "A network".into(),
+                addresses: said(&["https://down"]),
+                hint: Some("Turn it on".into()),
+            }]
+        );
+    }
+
+    #[test]
+    fn only_the_addresses_of_a_gone_network_go() {
+        let mut p = profile(
+            "http://home:8443",
+            &["https://gone", "http://typed"],
+            Some("sha256:x"),
+            vec![saved("n", &["https://gone"])],
+        );
+        let learned = learn_from(&mut p, &said(&["http://home:8443", "http://typed"]), Some(&[]));
+        assert_eq!(learned.forgotten, said(&["https://gone"]), "what was typed by hand stays");
+        assert_eq!(p.more_urls, said(&["http://typed"]));
+        assert!(p.networks.is_empty());
+    }
+
+    /// One answer of the station both adds an address and takes another away, and both end up in the file.
+    #[test]
+    fn one_answer_adds_and_forgets_at_once() {
+        let mut p = profile(
+            "http://home:8443",
+            &["https://gone", "http://typed"],
+            Some("sha256:x"),
+            vec![saved("n", &["https://gone"])],
+        );
+        let learned = learn_from(&mut p, &said(&["http://home:8443", "http://new"]), Some(&[told("m", &[], None)]));
+        assert_eq!(learned.added, said(&["http://new"]));
+        assert_eq!(learned.forgotten, said(&["https://gone"]));
+        assert_eq!(p.more_urls, said(&["http://typed", "http://new"]));
+    }
+
+    #[test]
+    fn the_first_address_is_never_removed() {
+        let mut p = profile("http://gone:8443", &["http://second"], None, vec![saved("n", &["http://gone:8443"])]);
+        assert!(learn_from(&mut p, &said(&["http://second"]), Some(&[])).forgotten.is_empty());
+        assert_eq!(p.url, "http://gone:8443");
+    }
+
+    #[test]
+    fn an_https_address_needs_a_pinned_key() {
+        let mut p = profile("http://home:8443", &[], None, vec![]);
+        let learned = learn_from(&mut p, &said(&["https://tailnet"]), Some(&[told("n", &["https://tailnet"], None)]));
+        assert!(learned.added.is_empty(), "{:?}", learned.added);
+        // The network is still saved with its address, whatever the profile may do with it.
+        assert_eq!(p.networks[0].addresses, said(&["https://tailnet"]));
     }
 
     #[test]

@@ -58,10 +58,10 @@ people need it, I'll make a separate version for it.
 | **Tools** | Turns tools and their versions on and off, installs one from a folder, starts a job or a [pipeline](pipelines.md) from a form |
 | **Actions** | Actions of the station itself, such as [server mode](engines.md), where you have described them |
 | **Tasks** | Every job with its progress, answer and files; cancel it, repeat it or repeat it with changes |
-| **Devices** | [Pairs a device](quickstart.md#home-network) with a QR code or a link, and sets what each may do, down to a single tool |
+| **Devices** | [Pairs a device](quickstart.md#home-network) with a QR code or a link, and sets what each may do, down to a single tool. Removing a device removes those it added |
 | **Files** | What the jobs made: look at pictures, video, sound and text, download or delete them, or take them out of the list |
 | **Storage** | How much room the files take, and how long files, jobs and statistics are kept |
-| **Settings** | Appearance, language, thresholds, what is recorded, updates of engines |
+| **Settings** | Appearance, language, thresholds, what is recorded, updates of engines, [private networks](quickstart.md#away-from-home) |
 
 A task that needs another engine asks before that engine takes the GPU, as [everywhere in Verso](engines.md#the-queue):
 the work in progress on the one that is stopped is cut off.

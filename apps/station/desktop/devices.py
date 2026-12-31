@@ -90,6 +90,19 @@ def seen(tr, stamp, now):
     return tr("Last active {date}", date=link.day(time.localtime(at), True))
 
 
+def name_of(d):
+    return str(d.get("name") or d.get("device_id") or "?")
+
+
+def added_by(devices, d):
+    """The devices this one added, and those they added in turn: the station removes them with it."""
+    out, ids = [], {d.get("device_id")}
+    while more := [x for x in devices if x.get("added_by") in ids and x not in out]:
+        out += more
+        ids = {x.get("device_id") for x in more}
+    return out
+
+
 def rows(station):
     """What the page says about each device. The page is drawn again when this changes, and not on
     every use of a device, so an open menu is left alone."""
@@ -102,6 +115,9 @@ def rows(station):
         made = seconds(d.get("created_at"))
         if made is not None:
             line.append(station.tr("connected {date}", date=link.day(time.localtime(made), True)))
+        by = next((x for x in devices if d.get("added_by") and x.get("device_id") == d["added_by"]), None)
+        if by is not None:
+            line.append(station.tr("added by {name}", name="{name}").replace("{name}", name_of(by)))
         grants = [str(g) for g in d.get("permissions") or []]
         if ANY not in grants and not any(g.endswith("/*") for g in grants):
             line.insert(1, station.tr("tools: {n}", n=sum(g.startswith(RUN) for g in grants)))
@@ -169,11 +185,15 @@ def menu(station, d):
 
 def revoke(station, d):
     """Asked for first, and the question says what is lost and what stays."""
-    name = str(d.get("name") or d.get("device_id") or "?")
+    name = name_of(d)
     text = station.tr("Remove {name} from this station? Its access ends at once and it must "
                       "be paired again before it can connect.", name="{name}").replace("{name}", name)
     text += "\n\n" + station.tr("Its tasks and files stay on the station. Paired again, it is a new device: "
                                 "it sees the old ones only with the permission “Tasks of every device”.")
+    also = added_by((station.data.get("devices") or {}).get("devices") or [], d)
+    if also:
+        text += "\n\n" + station.tr("Devices it added are removed with it: {names}.", names="{names}").replace(
+            "{names}", ", ".join(map(name_of, also)))
     station.confirm(text, lambda: station.admin_call(f"/admin/devices/{station.quote_id(d.get('device_id'))}",
                                                      "DELETE", done=station.tr("Device removed")),
                     True, heading="Remove device", agree="Remove device")
@@ -525,7 +545,7 @@ def pair(station):
         elif answer.get("https"):
             hint = "The station does not know its own address: enter the address, the key and the code by hand."
         else:
-            hint = "Network access is off on this station: other devices cannot reach it (VERSO_LISTEN_HTTPS)."
+            hint = "Network access is off on this station: turn a network on in Settings, or set VERSO_LISTEN_HTTPS."
         text = station.muted(hint)
         text.set_justify(Gtk.Justification.CENTER)
         text.set_xalign(0.5)

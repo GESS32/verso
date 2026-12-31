@@ -463,13 +463,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 let who = await me
                 if client === self.client { (permissions, deviceID) = (who?.permissions, who?.device?.device_id) }
                 s = PCState(station: station, permissions: who?.permissions)
-                // addresses added on the station after pairing: the next refresh tries them too
+                // addresses added on the station after pairing: the next refresh tries them too; a network turned
+                // off takes its addresses with it, and its hint stays for when no address answers
                 if let name = profile?.name, client === self.client {
-                    let added = VersoProfile.learn(who?.addresses ?? [], for: name)
-                    if !added.isEmpty { NSLog("Verso: the station is also reached by \(added.joined(separator: ", "))") }
+                    VersoProfile.remember(who?.networks, for: name)
+                    let change = VersoProfile.learn(who?.addresses ?? [], networks: who?.networks, for: name)
+                    if !change.added.isEmpty { NSLog("Verso: the station is also reached by \(change.added.joined(separator: ", "))") }
+                    if !change.forgotten.isEmpty { NSLog("Verso: the station is no longer reached by \(change.forgotten.joined(separator: ", "))") }
                 }
             } catch {
-                s = PCState(problem: (error as? VersoError)?.text ?? error.localizedDescription)
+                let why = (error as? VersoError)?.text ?? error.localizedDescription
+                // away from home the private network is off: its hint says what to turn on here
+                s = PCState(problem: (error as? VersoError)?.kind == .unreachable
+                                ? VersoProfile.unreachable(why, for: profile?.name ?? "") : why)
             }
             let reachable = s.reachable
             let heard = runsHeard, loadRecent = !recentLoaded

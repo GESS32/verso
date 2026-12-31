@@ -1,0 +1,11 @@
+{
+  "Outside the home network the station answers through Tailscale. Turn on Tailscale on this device.": "在家庭网络之外，工作站通过 Tailscale 应答。请在这台设备上打开 Tailscale。",
+  "Tailscale is not installed on the station.": "工作站上未安装 Tailscale。",
+  "Tailscale is turned off on the station. To turn it on, run: tailscale up": "工作站上的 Tailscale 已关闭。要打开它，请运行：tailscale up",
+  "The Tailscale service does not answer on the station.": "工作站上的 Tailscale 服务没有应答。",
+  "The station is not signed in to Tailscale. To sign in, run: sudo tailscale up": "工作站尚未登录 Tailscale。要登录，请运行：sudo tailscale up",
+  "The station waits for approval in the Tailscale admin console.": "工作站正在等待 Tailscale 管理控制台的批准。",
+  "Tailscale is starting on the station.": "Tailscale 正在工作站上启动。",
+  "Tailscale has not given the station an address yet.": "Tailscale 还没有给工作站分配地址。",
+  "The station's Tailscale key expires on {date}, and then it leaves the network. Renew the key or turn off key expiry in the Tailscale admin console.": "工作站的 Tailscale 密钥将在 {date} 过期，之后就会离开网络。请在 Tailscale 管理控制台中续期密钥，或关闭密钥过期的设置。"
+}

@@ -149,11 +149,23 @@ VERSO_STATION_DRIVER=/usr/bin/verso-station-driver
 
 设备会先核对密钥指纹，再发送配对码，并获得自己的令牌。`verso devices list` 列出已配对的设备。
 `verso devices revoke DEVICE_ID` 会立即断开它的访问，并取消它未完成的任务。
+[由它添加的设备](../../cli.md#devices-and-permissions)也会一并失去访问权限。
 
-想从家庭网络之外连接，就在 `server.env` 中添加 Tailscale 或其他专用网络的地址，然后重新启动工作站。
-例如，`VERSO_LISTEN_HTTPS=192.168.1.10:8443,100.101.102.103:8443` 会同时保留两个地址。
-旧地址还有效时，Deck 会自动获知新地址。Verso CLI 则要在停用旧地址之前，
-用你的配置文件名运行 `verso profile refresh NAME`。
+### 在家之外
+
+专用网络（例如 Tailscale）是访问工作站的第二种方式。它只能由所有者在工作站本机上打开，使用管理员令牌：
+运行 `verso station network tailscale on`，或在窗口的“设置”→“网络”里拨动开关。不需要重启，也不需要改
+`server.env`。Tailscale 必须在工作站和设备上都安装并登录；Verso 既不安装它，也不替你登录。要重新关闭这个地址，
+运行 `verso station network tailscale off`：工作站会立即停止在这个地址上监听，并断开它的连接。
+
+没有家庭网络地址也可以用：在专用网络里的设备可以只通过它配对。密钥和设备令牌与在家时相同，所以已配对的设备
+不必重新配对：它下一次通过已有的地址访问工作站时，就会知道新的地址。Verso Deck 会自己完成，Verso CLI 则运行
+`verso profile refresh NAME`。新设备在配对码里得到这个地址，关闭网络之后也会忘掉它。端口取第一个
+`VERSO_LISTEN_HTTPS` 的端口，没有就取 8443；工作站的防火墙必须在专用网络的接口上放行这个端口。
+
+在 `VERSO_LISTEN_HTTPS` 里设置的地址，无论开关如何都保持开放；`[::]` 也覆盖专用网络。Verso 不认识的
+另一种专用网络，仍照旧把它的地址写进 `server.env` 再重启工作站，例如
+`VERSO_LISTEN_HTTPS=192.168.1.10:8443,100.101.102.103:8443` 会同时保留两个地址。
 
 ## 安装之后
 
