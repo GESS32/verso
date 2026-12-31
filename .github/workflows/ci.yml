@@ -63,6 +63,18 @@ jobs:
           path: ~/verso-cache
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
+  # the window of the station, on Ubuntu 26.04
+  window:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.station != 'false' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: apps/station/desktop/dev/check.sh
+
   # what a release does with the package, on every change of main: a failure should not wait for the release
   package:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -77,6 +89,7 @@ jobs:
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1 && apps/station/dev/kernel-check.sh --here
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: apps/station/dev/package-check.sh
+      - run: apps/station/desktop/dev/deb.sh && apps/station/desktop/dev/deb-check.sh
       - run: apps/station/packaging/apt/test.sh
 
   deck:

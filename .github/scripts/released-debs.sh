@@ -4,7 +4,8 @@
 #   .github/scripts/released-debs.sh keep TAG DIR          those that stay in the APT repository beside TAG
 set -euo pipefail
 what=$1 tag=$2; shift 2
-if [ "$what" = before ]; then pattern="verso-station_*_$1.deb"; shift; else pattern="verso-station_*.deb"; fi
+# with the window (verso-desktop) where the release has one
+if [ "$what" = before ]; then patterns=(--pattern "verso-station_*_$1.deb"); shift; else patterns=(--pattern "verso-station_*.deb" --pattern "verso-desktop_*.deb"); fi
 dir=$1; mkdir -p "$dir"
 case $what in before) releases=1 prereleases=1 ;; keep) releases=5 prereleases=3 ;; *) echo "before or keep" >&2; exit 2 ;; esac
 
@@ -19,5 +20,5 @@ for t in $tags; do
         *) [ $releases -gt 0 ] || continue; releases=$((releases - 1)) ;;
     esac
     echo "$t"
-    gh release download "$t" --repo "$GITHUB_REPOSITORY" --pattern "$pattern" --dir "$dir"
+    gh release download "$t" --repo "$GITHUB_REPOSITORY" "${patterns[@]}" --dir "$dir"
 done

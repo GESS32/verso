@@ -1,6 +1,6 @@
 #!/bin/sh
-# Brings the package of Verso Station up to date, as root, for verso-station-upgrade@.service. It takes no arguments and
-# reads nothing from the one who asked: which package, and from where, is decided here and by apt, which checks the
+# Brings Verso Station up to date, with its window where that is installed, as root, for verso-station-upgrade@.service. It takes no
+# arguments and reads nothing from the one who asked: which package, and from where, is decided here and by apt, which checks the
 # signature. The answer goes to the socket on descriptor 0: "ok VERSION" or what went wrong. The station may be gone by
 # then, it restarts into the new version; the output of apt goes to the journal.
 set -u
@@ -23,19 +23,21 @@ main() {
     [ -f "$SOURCE" ] || answer "Verso's apt repository is not set up on the station"
     package=$(dpkg-query -S /usr/bin/verso-station 2>/dev/null | cut -d: -f1)
     [ -n "$package" ] || answer "the station was not installed from a package"
+    # the window of the station, where it is installed, goes with it
+    window=; [ "$(dpkg-query -W -f '${db:Status-Status}' verso-desktop 2>/dev/null)" != installed ] || window=verso-desktop
     was=$(version) broken= stop= tries=60
     # only Verso's own list: a broken repository of somebody else must not stand in the way
     until apt update -o Dir::Etc::sourcelist="$SOURCE" -o Dir::Etc::sourceparts=/dev/null -o APT::Get::List-Cleanup=0 \
         -o APT::Update::Error-Mode=any; do
         busy || failed
     done
-    until apt install -y --only-upgrade --no-remove --download-only "$package"; do busy || failed; done
+    until apt install -y --only-upgrade --no-remove --download-only "$package" $window; do busy || failed; done
     # A shutdown ends all of the above at once, but must not cut dpkg in the middle of a package: it would stay broken
     # until somebody repairs it by hand. So apt and all below it ignore the signal, TimeoutStopSec of the service gives
     # the time, and the script only takes note of it.
     trap 'stop=1' TERM
     until (trap '' TERM; apt install -y --only-upgrade --no-remove -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold \
-        "$package"); do
+        "$package" $window); do
         [ -z "$stop" ] && busy && [ -z "$stop" ] || { broken=1; break; }
     done
     now=$(version)

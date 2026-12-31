@@ -34,6 +34,8 @@ verso status
 `verso status` 显示版本和状态。Verso Station 以你的用户身份运行，把数据、令牌和密钥保存在
 `~/.local/share/verso`。在你[开放网络访问](#家庭网络)之前，它只监听 `127.0.0.1:8790`。
 
+在带桌面的 Ubuntu 26.04 或更新版本上，还可以安装工作站的[窗口](../../window.md)。
+
 ## 第一个任务
 
 新的工作站没有安装任何工具。从 `/usr/share/verso/tools` 中的[官方工具](../../../apps/station/tools/README.md)
@@ -183,13 +185,13 @@ sudo systemctl enable --now verso-station-upgrade@$USER.socket
 ```
 
 此后，以该用户身份运行的任何程序都可以启动一个系统服务，这个服务只会从 Verso 的软件源更新
-`verso-station`。它不接受任何命令。Apt 会检查签名。已配对的设备需要 `station.control`。
+`verso-station`，以及已安装的窗口。它不接受任何命令。Apt 会检查签名。已配对的设备需要 `station.control`。
 要关闭它，把命令中的 `enable` 换成 `disable`。用 `journalctl -u 'verso-station-upgrade@*'` 查看日志。
 
 #### 如何得知有新版本
 
 工作站每天向 GitHub 查询一次发布。GitHub 只能看到你的 IP 地址和工作站版本，没有别的。
-`verso status` 和 Deck 菜单会提示新版本。这个检查绝不会下载或安装更新。
+`verso status`、窗口和 Deck 菜单会提示新版本。这个检查绝不会下载或安装更新。
 想停止检查，就在 `~/.config/verso/server.env` 中设置 `VERSO_UPDATE_CHECK=off`，然后重新启动工作站。
 
 ### 卸载

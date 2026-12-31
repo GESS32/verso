@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=Verso Station
+Comment=Tasks, engines and files of the station on this computer
+Comment[ru]=Задачи, движки и файлы станции на этом компьютере
+Comment[zh]=本机工作站的任务、引擎和文件
+Exec=verso-desktop
+Icon=org.verso.Station
+StartupWMClass=org.verso.Station
+StartupNotify=true
+Terminal=false
+Categories=Utility;
+Keywords=AI;GPU;queue;engine;ComfyUI;
+Keywords[ru]=AI;GPU;очередь;движок;станция;ComfyUI;
+Keywords[zh]=AI;GPU;队列;引擎;工作站;ComfyUI;

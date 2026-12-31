@@ -2,7 +2,8 @@
 # Install Verso Station on Ubuntu: add its signed APT repository and install the package verso-station.
 #   curl -fsSL https://gess32.github.io/verso/install.sh | sh
 #   curl -fsSL https://gess32.github.io/verso/install.sh | VERSO_CHANNEL=beta sh     # prereleases too
-# It asks for your password through sudo, starts nothing and opens nothing to the network. The same by hand and how to
+# It asks for your password through sudo, starts nothing and opens nothing to the network. On a computer with a desktop it
+# also says how to add the window of the station, a package of its own. The same by hand and how to
 # undo it: https://github.com/GESS32/verso/blob/main/docs/quickstart.md
 set -eu
 
@@ -63,6 +64,19 @@ Verso Station $(dpkg-query -W -f '${Version}' verso-station) is installed. It is
 
 Then the first job: https://github.com/GESS32/verso/blob/main/docs/quickstart.md#first-job
 NEXT
+    window
+}
+
+# a word about the window, only where there is a desktop to open it on and the channel has it
+window() {
+    [ -n "$(ls /usr/share/wayland-sessions /usr/share/xsessions 2>/dev/null)" ] || return 0
+    apt-cache show verso-desktop >/dev/null 2>&1 || return 0
+    echo
+    if [ "$ID" = ubuntu ] && [ "${VERSION_ID%%.*}" -lt 26 ]; then
+        echo "The window of the station needs Ubuntu 26.04 or newer. Here the verso command does the same work."
+    else
+        echo "To see jobs, engines and files in a window:  sudo apt install verso-desktop"
+    fi
 }
 
 main

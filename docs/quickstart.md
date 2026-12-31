@@ -31,6 +31,8 @@ verso status
 `verso status` shows the version and state. Verso Station runs as your user and keeps its data, tokens and key in
 `~/.local/share/verso`. It listens only on `127.0.0.1:8790` until you [enable network access](#home-network).
 
+On Ubuntu 26.04 or newer with a desktop, you can also [install the window](window.md) of the station.
+
 ## First job
 
 A new station has no tools installed. Choose one from the [official tools](../apps/station/tools/README.md)
@@ -174,22 +176,22 @@ A pipeline retries the interrupted step.
 #### Update from Deck, without a password
 
 The user service cannot install packages on its own. If you installed from Verso’s repository, you can allow
-[Verso Deck](deck.md#new-versions) and `verso station update` to update without a password. As the user who runs
+[Verso Deck](deck.md#new-versions), [the window](window.md#updates) and `verso station update` to update without a password. As the user who runs
 the station, run this once.
 
 ```sh
 sudo systemctl enable --now verso-station-upgrade@$USER.socket
 ```
 
-Any program running as that user can now start a system service that only updates `verso-station` from Verso’s
-repository. It accepts no commands. Apt checks the signature. Paired devices need `station.control`.
+Any program running as that user can now start a system service that only updates `verso-station`, and its window if you
+have it, from Verso’s repository. It accepts no commands. Apt checks the signature. Paired devices need `station.control`.
 To turn this off, replace `enable` with `disable` in the command. Read the log with
 `journalctl -u 'verso-station-upgrade@*'`.
 
 #### How you learn about a new version
 
 Once a day the station checks GitHub for releases. GitHub sees your IP address and the station version, nothing else.
-`verso status` and the Deck menu announce new versions. The check never downloads or installs an update.
+`verso status`, the window and the Deck menu announce new versions. The check never downloads or installs an update.
 To stop checking, set `VERSO_UPDATE_CHECK=off` in `~/.config/verso/server.env` and restart the station.
 
 ### Uninstall

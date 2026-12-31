@@ -33,7 +33,7 @@ flowchart LR
 | **Tools** | Folders with a manifest, `verso.json`. Everything the station can do for you is a tool |
 | **Engines** | Programs that hold a model: a chat server, ComfyUI. They are not part of Verso |
 | **Station driver** | A separate program that knows how engines are started and stopped on this computer |
-| **Clients** | Verso Deck, the `verso` command, agents, and whatever else speaks the API |
+| **Clients** | The [window](window.md) of the station, Verso Deck, the `verso` command, agents, and whatever else speaks the API |
 
 ## Principles
 

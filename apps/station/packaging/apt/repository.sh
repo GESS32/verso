@@ -23,7 +23,7 @@ gpg --batch --export "$key" >verso.gpg
 
 for deb in /debs/*.deb; do
     name=$(dpkg-deb -f "$deb" Package) version=$(dpkg-deb -f "$deb" Version) arch=$(dpkg-deb -f "$deb" Architecture)
-    [ "$name" = verso-station ] || { echo "$deb: the package is called $name" >&2; exit 1; }
+    case $name in verso-station | verso-desktop) ;; *) false ;; esac || { echo "$deb: the package is called $name" >&2; exit 1; }
     case $version in *~dev*) echo "$deb: a local build is not for the repository" >&2; exit 1 ;; *~*) channel=beta ;; *) channel=stable ;; esac
     # 0.1.0-rc.1 in the file name, as in the release: a plain name survives any web server
     install -Dm644 "$deb" "pool/$channel/${name}_${version//\~/-}_$arch.deb"
@@ -49,7 +49,7 @@ for suite in stable beta; do
     done
     gpg --batch --yes --local-user "$key" --digest-algo SHA512 --clearsign -o dists/$suite/InRelease dists/$suite/Release
     gpg --batch --yes --local-user "$key" --digest-algo SHA512 --armor --detach-sign -o dists/$suite/Release.gpg dists/$suite/Release
-    echo "$suite: $(sed -n "s/^Version: //p" dists/$suite/main/binary-*/Packages | sort -uV | paste -sd" " -)"
+    echo "$suite: $(sed -n "s/^Package: //p; s/^Version: //p" dists/$suite/main/binary-*/Packages | paste -d" " - - | sort -uV | paste -sd"," -)"
 done
 rmdir pool/* 2>/dev/null || true
 chown -R "$OWNER" /out

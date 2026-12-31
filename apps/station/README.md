@@ -22,6 +22,7 @@ code; how to send a change is in [CONTRIBUTING.md](../../CONTRIBUTING.md).
 | `crates/verso-station-driver` | starts and stops the chat model, ComfyUI and other engines |
 | `crates/verso-web-read` | reads a web page for a model |
 | `crates/verso-mock` | the station with made-up runs, for developing clients |
+| `desktop` | the [window](../../docs/window.md) of the station, for Ubuntu 26.04 or newer |
 | `tools`, `examples` | official tool packages and examples of your own |
 
 The contract is in [`shared/api`](../../shared/api): the OpenAPI description and the JSON Schema of `verso.json`.
@@ -39,4 +40,5 @@ apps/station/dev/mock-server.sh                     # a mock station on http://1
 apps/station/dev/run.sh dev/deb.sh                  # the Ubuntu package, into apps/station/deb/
 apps/station/dev/deb-check.sh                       # install that package on a clean Ubuntu and run a tool
 apps/station/dev/kernel-check.sh                    # the same in a virtual machine, under Ubuntu's own kernel
+apps/station/desktop/dev/check.sh                   # the window, on a screen nobody sees
 ```
