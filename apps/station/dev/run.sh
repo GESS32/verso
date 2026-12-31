@@ -8,7 +8,9 @@
 # the scenarios share ports and look for leftover processes machine-wide, and a container gives each its own.
 set -e
 cd "$(dirname "$0")/.."
-docker build -q -t verso-dev dev >/dev/null
+image=verso-dev stage=
+[ "$*" != dev/deb.sh ] || { image=verso-package stage=package; }
+docker build -q -t $image ${stage:+--target $stage} dev >/dev/null
 # bash needs a terminal, and without one -t does not work.
 tty=
 if [ -t 0 ] && [ -t 1 ]; then tty=-t; fi
@@ -23,7 +25,7 @@ container() {
     docker run --rm --init -i $tty ${name:+--name "$name"} --security-opt seccomp=unconfined --security-opt apparmor=unconfined \
         --security-opt systempaths=unconfined --device /dev/net/tun --tmpfs /work:size=4g,exec \
         ${VERSO_PUBLISH:+-p "$VERSO_PUBLISH"} ${VERSO_BUILD:+-e VERSO_BUILD} -e VERSO_CHECKOUT="$PWD" -v "$PWD:/src" -v "$PWD/../../shared:/shared" \
-        -v verso-cargo:/usr/local/cargo/registry -v verso-target:/src/target verso-dev "$@"
+        -v verso-cargo:/usr/local/cargo/registry -v verso-target:/src/target $image "$@"
 }
 # The turn: flock on a file in the shared volume, so it holds across containers and machines' agents alike.
 TURN='exec 9>/src/target/.run.lock

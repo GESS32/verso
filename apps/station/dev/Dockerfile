@@ -1,7 +1,12 @@
 # Verso development environment: Rust and FFmpeg without a system-wide installation. Run it with apps/station/dev/run.sh
-FROM rust:1.100-bookworm
+# The first stage is all that building the package takes: a release does not wait for the rest.
+FROM rust:1.100-bookworm AS package
+RUN apt-get update && apt-get install -y --no-install-recommends jq python3 && rm -rf /var/lib/apt/lists/*
+WORKDIR /src
+
+FROM package
 RUN rustup component add rustfmt clippy \
- && apt-get update && apt-get install -y --no-install-recommends ffmpeg jq python3 poppler-utils yt-dlp bubblewrap slirp4netns && rm -rf /var/lib/apt/lists/*
+ && apt-get update && apt-get install -y --no-install-recommends ffmpeg poppler-utils yt-dlp bubblewrap slirp4netns && rm -rf /var/lib/apt/lists/*
 # checks the licenses of the dependencies against deny.toml: apps/station/dev/run.sh cargo deny --locked check
 RUN set -e; case $(uname -m) in \
       x86_64) sum=f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c ;; \
@@ -10,4 +15,3 @@ RUN set -e; case $(uname -m) in \
     curl -fsSL "https://github.com/EmbarkStudios/cargo-deny/releases/download/0.22.3/$name.tar.gz" -o /tmp/deny.tar.gz; \
     echo "$sum  /tmp/deny.tar.gz" | sha256sum -c --quiet; \
     tar -xzf /tmp/deny.tar.gz -C /usr/local/bin --strip-components 1 --no-same-owner "$name/cargo-deny"; rm /tmp/deny.tar.gz
-WORKDIR /src
