@@ -111,6 +111,21 @@ verso status</code></pre>
   </section>
 
   <section>
+    <h2>The station in a window</h2>
+    <p>See what runs, what waits for your answer and what the station has made. Start and stop engines, turn tools on and connect
+      your other devices, all on the computer the station runs on.</p>
+    <figure>
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/media/window-overview-dark.png">
+        <img src="docs/media/window-overview-light.png" width="2160" height="1600" loading="lazy" alt="The window of Verso Station: a job waits for permission to switch engines, the chat model is running, the queue and the load of the GPU, its memory and the CPU below.">
+      </picture>
+      <figcaption>For Ubuntu 26.04 or newer, <code>sudo apt install verso-desktop</code>: older releases lack the version of a system
+        library it is built with. The station itself works on 24.04 too.
+        <a href="https://github.com/GESS32/verso/blob/main/docs/window.md">About the window</a></figcaption>
+    </figure>
+  </section>
+
+  <section>
     <h2>Less waiting for models to load</h2>
     <p>When a chat model and ComfyUI do not fit on the GPU together, one has to stop for the other. Verso runs the jobs of one
       engine back to back, so this happens less often. If a job needs a running engine to stop, it waits until you allow it.</p>
