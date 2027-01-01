@@ -5,7 +5,7 @@
 #   apps/deck/macos/build-app.sh            build, install into ~/Applications and launch
 #   apps/deck/macos/build-app.sh --check    check the menus without installing (dev/deck-check.swift) and the agent commands (dev/agent-check.py, dev/agent-config-check.py, dev/openidea-acp-*check.py) and the language of apps/deck/macos/ and shared/
 #   apps/deck/macos/build-app.sh --out DIR  build only: put "Verso Deck.app" into DIR, install and launch nothing
-#   ARCHS="arm64 x86_64" …           for both kinds of Mac; by default only for this one
+#   ARCHS="arm64 x86_64" …           for both kinds of Mac; by default only for this one. --check takes one: x86_64 needs Rosetta
 #   APP_DIR=/Applications apps/deck/macos/build-app.sh
 set -e
 if [[ ${1:-} == --out ]]; then mkdir -p "${2:?--out needs a directory}"; set -- --out "$(cd "$2" && pwd)"; fi
@@ -31,7 +31,7 @@ if [[ ${1:-} == --check ]]; then
   python3 dev/openidea-acp-check.py
   python3 dev/openidea-acp-opencode-check.py
   # -target as below: an API newer than MACOS must fail here, not only in the real build
-  swiftc -swift-version 5 -parse-as-library -target "$(uname -m)-apple-macos$MACOS" -D DECK_CHECK -o "$BUILD/deck-check" dev/deck-check.swift "${sources[@]}"
+  swiftc -swift-version 5 -parse-as-library -target "${ARCHS:-$(uname -m)}-apple-macos$MACOS" -D DECK_CHECK -o "$BUILD/deck-check" dev/deck-check.swift "${sources[@]}"
   VERSO_CONFIG="$BUILD/config.json" "$BUILD/deck-check"
   exit 0
 fi

@@ -218,7 +218,7 @@ jobs:
       matrix:
         run:
           - apps/deck/macos/build-app.sh --check
-          - arch -x86_64 apps/deck/macos/build-app.sh --check   # the half for Intel, under Rosetta
+          - ARCHS=x86_64 apps/deck/macos/build-app.sh --check   # the half for Intel, under Rosetta
           - apps/deck/macos/dev/dmg.sh dmg
           - .github/scripts/tap-test.sh verso-deck
     runs-on: macos-26
