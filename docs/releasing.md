@@ -20,8 +20,8 @@ Before every tag, [try it](#try-it-before-the-tag).
    First wait until the job `packages` of that commit is green in `main`: a tag cannot be moved, so a failure after it costs a
    version. [CI](../.github/workflows/ci.yml) builds the packages of every commit of `main` for amd64 and arm64, installs each on
    the runner's own Ubuntu 24.04 and in clean containers with 24.04 and 26.04, upgrades to it from the releases before, opens the
-   [window](window.md) on a clean 26.04, installs both from an APT repository made for the check, and starts both halves of the
-   `verso` command on a Mac with Apple silicon, the one for Intel under Rosetta.
+   [window](window.md) on a clean 26.04, installs both from an APT repository made for the check, and starts the `verso` command
+   on a Mac with Intel, where it also checks the signature of its Apple silicon half.
 3. [Release Station](../.github/workflows/release-station.yml) checks the tag, takes those packages and makes a **draft** release.
 4. Edit the notes of the draft, then approve the job `site`. It builds and signs the APT repository and installs from it
    on clean systems. Nothing is online yet.
