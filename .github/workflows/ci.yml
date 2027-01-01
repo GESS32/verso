@@ -208,8 +208,8 @@ jobs:
     steps:
       - run: echo "The packages of this commit may be released"
 
-  # Several Macs at once: one after another it takes a quarter of an hour. If GitHub has no free Mac with Apple silicon,
-  # it gives up after 15 minutes; macos-26-intel takes the same jobs, but GitHub drops Intel in autumn 2027.
+  # Two Macs, not one for each command: GitHub gives this account five at once, and a job over that waited for
+  # more than 15 minutes, also after the others had ended. A pull request and main often run together.
   deck-checks:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.deck != 'false' }}
@@ -217,10 +217,9 @@ jobs:
       fail-fast: false
       matrix:
         run:
-          - apps/deck/macos/build-app.sh --check
-          - ARCHS=x86_64 apps/deck/macos/build-app.sh --check   # the half for Intel, under Rosetta
-          - apps/deck/macos/dev/dmg.sh dmg
-          - .github/scripts/tap-test.sh verso-deck
+          # the second is the half for Intel, under Rosetta
+          - apps/deck/macos/build-app.sh --check && ARCHS=x86_64 apps/deck/macos/build-app.sh --check
+          - apps/deck/macos/dev/dmg.sh dmg && .github/scripts/tap-test.sh verso-deck
     runs-on: macos-26
     timeout-minutes: 30
     env:
