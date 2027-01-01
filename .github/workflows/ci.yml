@@ -177,11 +177,10 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
-  # A Mac with Intel, as for Deck: one with Apple silicon may not come at all. It cannot run the half for Apple silicon,
-  # so it checks the signature of that half: without a valid one macOS kills the program at its start.
+  # Both halves start on this Mac: the one for Intel under Rosetta, which the image has
   cli-check:
     needs: cli
-    runs-on: macos-26-intel
+    runs-on: macos-26
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -195,8 +194,10 @@ jobs:
       - run: |
           tar -xzf cli/*.tar.gz -C "$RUNNER_TEMP"
           tag=$(.github/scripts/source-tag.sh)
-          [ "$("$RUNNER_TEMP/verso" --version)" = "verso ${tag#station-v}" ]
-          codesign --verify --strict --arch arm64 "$RUNNER_TEMP/verso"
+          for arch in arm64 x86_64; do
+              [ "$(arch "-$arch" "$RUNNER_TEMP/verso" --version)" = "verso ${tag#station-v}" ]
+              codesign --verify --strict --arch "$arch" "$RUNNER_TEMP/verso"
+          done
           case $tag in *-v*-*) ;; *) .github/scripts/tap-test.sh verso cli/*.tar.gz ;; esac
 
   # one name for a release to wait for: this job is skipped, and the release stops, when one of them fails
@@ -207,8 +208,8 @@ jobs:
     steps:
       - run: echo "The packages of this commit may be released"
 
-  # Three Macs at once: one after another it takes a quarter of an hour. For a free Mac with Apple silicon GitHub may
-  # take 15 minutes and then give up, so they are with Intel.
+  # Several Macs at once: one after another it takes a quarter of an hour. If GitHub has no free Mac with Apple silicon,
+  # it gives up after 15 minutes; macos-26-intel takes the same jobs, but GitHub drops Intel in autumn 2027.
   deck-checks:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.deck != 'false' }}
@@ -217,9 +218,10 @@ jobs:
       matrix:
         run:
           - apps/deck/macos/build-app.sh --check
+          - arch -x86_64 apps/deck/macos/build-app.sh --check   # the half for Intel, under Rosetta
           - apps/deck/macos/dev/dmg.sh dmg
           - .github/scripts/tap-test.sh verso-deck
-    runs-on: macos-26-intel
+    runs-on: macos-26
     timeout-minutes: 30
     env:
       DEVELOPER_DIR: /Library/Developer/CommandLineTools   # as Homebrew builds it for those without Xcode
