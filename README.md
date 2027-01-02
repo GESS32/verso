@@ -198,6 +198,9 @@ Show me what changed, how to repeat the example and how to undo the setup.
 By default, only this computer can reach Verso Station. [Enable home network access](docs/quickstart.md#home-network)
 and run `verso devices pair laptop` on the station. Choose one of the two clients below.
 
+Away from home, you can [reach the station over Tailscale](docs/quickstart.md#away-from-home). Enable this
+on the station and sign in to Tailscale on both devices.
+
 **Verso Deck for Mac** targets macOS 13 or newer. I’ve tested it only on Apple silicon.
 
 ```sh

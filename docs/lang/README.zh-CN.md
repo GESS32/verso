@@ -201,6 +201,9 @@ verso run verso/extract-audio video=clip.mp4 -o out
 默认情况下，只有这台电脑能访问 Verso Station。[开放家庭网络访问](zh-CN/quickstart.md#家庭网络)
 并在工作站上运行 `verso devices pair laptop`。从下面两个客户端中选一个。
 
+不在家时，可以[通过 Tailscale 访问工作站](zh-CN/quickstart.md#在家之外)。请先在工作站上开启这项访问，
+并在两台设备上都登录 Tailscale。
+
 **Mac 版 Verso Deck** 面向 macOS 13 或更新版本。我只在 Apple silicon 上测试过。
 
 ```sh
