@@ -51,6 +51,17 @@ Deck and the [`verso` command](cli.md) share one connection: pair in one, and th
 with another key, Deck does not send the token and says so. Pair again only if you know why the key changed, for example
 after you reinstalled the station.
 
+### Away from home
+
+Deck can reach the station over a private network such as Tailscale. [Enable it on the station](quickstart.md#away-from-home)
+and sign in to Tailscale on this Mac.
+
+A Mac that is already paired needs no new pairing, but Deck has to learn the new address first: after you turn the
+network on, let Deck reach the station at home once. When you turn the network off on the station, Deck forgets that
+address the next time it reaches the station by another one. The address you paired with always stays.
+
+If no address answers, Deck shows the station's advice on what to turn on on this Mac.
+
 ## What is in the menu
 
 The menu is built from what your station offers, so yours may be shorter.

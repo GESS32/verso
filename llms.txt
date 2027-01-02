@@ -10,6 +10,8 @@ and the first job have been tested, in containers without a GPU. The only tested
 on x86-64. NVIDIA is untested. Verso Deck targets macOS 13+ and has been tested only on Apple silicon.
 
 The station listens locally until the user enables network access. Each paired device gets its own revocable token.
+For access away from home, the owner runs `verso station network tailscale on` on the station; Tailscale must be
+installed and signed in on both devices.
 Users install engines and models separately. Agents can keep their model and use station tools over MCP at `/mcp`.
 To use the station’s model, run locally on the station or connect through Verso Deck on a Mac. The engine must
 support the agent’s API format, such as Anthropic for Claude Code.

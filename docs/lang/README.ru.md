@@ -206,6 +206,9 @@ https://github.com/GESS32/verso/blob/main/docs/quickstart.md.
 По умолчанию Verso Station доступна только на этом компьютере. [Откройте доступ из домашней сети](ru/quickstart.md#домашняя-сеть)
 и выполните `verso devices pair laptop` на станции. Выберите один из двух клиентов.
 
+Вне дома к станции можно [подключаться через Tailscale](ru/quickstart.md#вне-дома). Включите этот доступ на станции
+и войдите в Tailscale на обоих устройствах.
+
 **Verso Deck для Мака** рассчитан на macOS 13 и новее. Я проверил его только на Apple silicon.
 
 ```sh
